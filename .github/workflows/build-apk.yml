@@ -118,7 +118,7 @@ jobs:
           grep -F 'LixLibraryStore.contextForPrompt' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
           grep -F 'HiddenThinkTagFilter' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
           grep -F 'LixLibraryStore.exportArchive' build-app/app/src/main/java/com/example/llama/LixLibraryActivity.kt
-          grep -F 'LixStage1Core.modeContext' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
+          grep -F 'LixStage1Core.personalContext' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
           grep -F 'LixLocalEngine.generate' build-app/app/src/main/java/com/example/llama/LixBackgroundWorker.kt
           grep -F 'fun benchmark()' build-app/app/src/main/java/com/example/llama/LixLocalEngine.kt
           grep -F 'LixLocalEngine.benchmark()' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
@@ -179,5 +179,4 @@ jobs:
           name: Lix-APK-Godot-${{ github.run_number }}
           path: build-app/dist/Lix.apk
           if-no-files-found: error
-          compression-level: 0
           compression-level: 0
