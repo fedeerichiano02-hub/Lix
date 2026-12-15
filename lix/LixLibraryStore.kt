@@ -1,0 +1,390 @@
+package com.example.llama
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.text.Html
+import android.util.Xml
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.text.PDFTextStripper
+import org.xmlpull.v1.XmlPullParser
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.zip.ZipFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Private, offline document library for Lix.
+ * Originals remain in filesDir; extracted text is chunked and indexed with SQLite FTS4.
+ */
+object LixLibraryStore {
+    private const val DATABASE_NAME = "lix_library.db"
+    private const val DATABASE_VERSION = 1
+    private const val MAX_FILE_BYTES = 256L * 1024L * 1024L
+    private const val MAX_EXTRACTED_CHARS = 12_000_000
+    private const val CHUNK_CHARS = 1100
+    private const val CHUNK_OVERLAP = 180
+
+    data class Document(
+        val id: String,
+        val title: String,
+        val extension: String,
+        val language: String,
+        val topic: String,
+        val importedAt: Long,
+        val sizeBytes: Long,
+        val extractedChars: Int,
+        val status: String,
+        val error: String
+    )
+
+    data class ImportResult(
+        val success: Boolean,
+        val document: Document?,
+        val message: String
+    )
+
+    data class SearchHit(
+        val documentId: String,
+        val title: String,
+        val language: String,
+        val topic: String,
+        val content: String
+    )
+
+    private class LibraryDb(context: Context) : SQLiteOpenHelper(
+        context.applicationContext,
+        DATABASE_NAME,
+        null,
+        DATABASE_VERSION
+    ) {
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL(
+                """CREATE TABLE documents (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    file_path TEXT NOT NULL,
+                    extension TEXT NOT NULL,
+                    language TEXT NOT NULL,
+                    topic TEXT NOT NULL,
+                    imported_at INTEGER NOT NULL,
+                    size_bytes INTEGER NOT NULL,
+                    sha256 TEXT NOT NULL,
+                    extracted_chars INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    error TEXT NOT NULL
+                )""".trimIndent()
+            )
+            db.execSQL("CREATE INDEX documents_sha256_idx ON documents(sha256)")
+            db.execSQL(
+                "CREATE VIRTUAL TABLE library_chunks USING fts4(document_id UNINDEXED, title, body, tokenize=unicode61)"
+            )
+        }
+
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            // Migrations must be explicit so a library upgrade never silently deletes user files.
+        }
+    }
+
+    @Volatile private var helper: LibraryDb? = null
+
+    private fun database(context: Context): SQLiteDatabase {
+        val instance = helper ?: synchronized(this) {
+            helper ?: LibraryDb(context).also { helper = it }
+        }
+        return instance.writableDatabase
+    }
+
+    suspend fun importDocument(
+        context: Context,
+        uri: Uri,
+        language: String = "auto",
+        topic: String = "general"
+    ): ImportResult = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val originalName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ?.takeIf { it.isNotBlank() }
+            ?: "documento-importado"
+        val extension = originalName.substringAfterLast('.', "").lowercase()
+        val supported = setOf("txt", "md", "markdown", "json", "csv", "html", "htm", "xml", "pdf", "docx")
+        if (extension !in supported) {
+            return@withContext ImportResult(
+                false, null,
+                "Formato .$extension no compatible todavía. Se admiten TXT, MD, JSON, CSV, HTML, XML, PDF y DOCX."
+            )
+        }
+
+        val directory = File(context.filesDir, "library/originals")
+        if (!directory.exists() && !directory.mkdirs()) {
+            return@withContext ImportResult(false, null, "No se pudo crear la biblioteca privada.")
+        }
+
+        val id = UUID.randomUUID().toString()
+        val safeName = originalName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(90).ifBlank { "documento" }
+        val target = File(directory, "\${id}_$safeName")
+        val digest = MessageDigest.getInstance("SHA-256")
+        var size = 0L
+
+        try {
+            val input = resolver.openInputStream(uri)
+                ?: return@withContext ImportResult(false, null, "Android no pudo abrir el archivo seleccionado.")
+            input.use { source ->
+                FileOutputStream(target).buffered(256 * 1024).use { output ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        size += count
+                        if (size > MAX_FILE_BYTES) {
+                            throw IllegalArgumentException("El archivo supera el límite de 256 MB por documento.")
+                        }
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            target.delete()
+            return@withContext ImportResult(false, null, error.message ?: "No se pudo copiar el archivo.")
+        }
+
+        val sha256 = digest.digest().toHex()
+        val db = database(context)
+        val duplicateId = db.rawQuery(
+            "SELECT id FROM documents WHERE sha256 = ? AND status = 'ready' LIMIT 1",
+            arrayOf(sha256)
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        if (duplicateId != null) {
+            target.delete()
+            val existing = getDocument(context, duplicateId)
+            return@withContext ImportResult(true, existing, "Ese archivo ya estaba importado y listo en la biblioteca.")
+        }
+
+        val extracted = try {
+            extractText(context, target, extension)
+                .replace('\u0000', ' ')
+                .replace(Regex("[ \\t]+"), " ")
+                .replace(Regex("\\n{3,}"), "\n\n")
+                .trim()
+                .take(MAX_EXTRACTED_CHARS)
+        } catch (error: Exception) {
+            val failed = Document(
+                id, originalName, extension, language, topic,
+                System.currentTimeMillis(), size, 0, "failed",
+                error.message ?: "No se pudo extraer texto."
+            )
+            saveDocument(db, failed, target.absolutePath, sha256, emptyList())
+            return@withContext ImportResult(false, failed, failed.error)
+        }
+
+        if (extracted.isBlank()) {
+            val failed = Document(
+                id, originalName, extension, language, topic,
+                System.currentTimeMillis(), size, 0, "failed",
+                "El archivo no contiene texto seleccionable para indexar."
+            )
+            saveDocument(db, failed, target.absolutePath, sha256, emptyList())
+            return@withContext ImportResult(false, failed, failed.error)
+        }
+
+        val chunks = splitIntoChunks(extracted)
+        val document = Document(
+            id, originalName, extension, language, topic,
+            System.currentTimeMillis(), size, extracted.length, "ready", ""
+        )
+        saveDocument(db, document, target.absolutePath, sha256, chunks)
+        ImportResult(true, document, "¡Listo! El archivo quedó guardado e indexado en la memoria de Lix.")
+    }
+
+    private fun saveDocument(
+        db: SQLiteDatabase,
+        document: Document,
+        path: String,
+        sha256: String,
+        chunks: List<String>
+    ) {
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put("id", document.id)
+                put("title", document.title)
+                put("file_path", path)
+                put("extension", document.extension)
+                put("language", document.language)
+                put("topic", document.topic)
+                put("imported_at", document.importedAt)
+                put("size_bytes", document.sizeBytes)
+                put("sha256", sha256)
+                put("extracted_chars", document.extractedChars)
+                put("status", document.status)
+                put("error", document.error)
+            }
+            db.insertOrThrow("documents", null, values)
+            chunks.forEach { chunk ->
+                db.insertOrThrow(
+                    "library_chunks",
+                    null,
+                    ContentValues().apply {
+                        put("document_id", document.id)
+                        put("title", document.title)
+                        put("body", chunk)
+                    }
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun listDocuments(context: Context): List<Document> {
+        val result = mutableListOf<Document>()
+        database(context).query(
+            "documents",
+            arrayOf("id", "title", "extension", "language", "topic", "imported_at",
+                "size_bytes", "extracted_chars", "status", "error"),
+            null, null, null, null, "imported_at DESC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result += Document(
+                    cursor.getString(0), cursor.getString(1), cursor.getString(2),
+                    cursor.getString(3), cursor.getString(4), cursor.getLong(5),
+                    cursor.getLong(6), cursor.getInt(7), cursor.getString(8), cursor.getString(9)
+                )
+            }
+        }
+        return result
+    }
+
+    fun getDocument(context: Context, id: String): Document? =
+        listDocuments(context).firstOrNull { it.id == id }
+
+    fun search(context: Context, query: String, limit: Int = 5): List<SearchHit> {
+        val terms = Regex("[\\p{L}\\p{N}_]{2,}")
+            .findAll(query.lowercase())
+            .map { it.value }
+            .distinct()
+            .take(12)
+            .toList()
+        if (terms.isEmpty()) return emptyList()
+        val match = terms.joinToString(" OR ") { "\\"\${it.replace("\\"", "")}\\"" }
+        val result = mutableListOf<SearchHit>()
+        database(context).rawQuery(
+            """SELECT c.document_id, c.title, c.body, d.language, d.topic
+               FROM library_chunks AS c
+               JOIN documents AS d ON d.id = c.document_id
+               WHERE library_chunks MATCH ? AND d.status = 'ready'
+               LIMIT ?""".trimIndent(),
+            arrayOf(match, limit.coerceIn(1, 12).toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result += SearchHit(
+                    cursor.getString(0), cursor.getString(1), cursor.getString(3),
+                    cursor.getString(4), cursor.getString(2)
+                )
+            }
+        }
+        return result
+    }
+
+    fun contextForPrompt(context: Context, query: String, maxChars: Int = 4200): String {
+        val hits = search(context, query, 5)
+        if (hits.isEmpty()) return ""
+        val builder = StringBuilder("Fragmentos encontrados en la biblioteca local de Lix:\n")
+        for (hit in hits) {
+            if (builder.length >= maxChars) break
+            builder.append("\n[Fuente: ").append(hit.title)
+                .append(" | idioma: ").append(hit.language)
+                .append(" | tema: ").append(hit.topic).append("]\n")
+                .append(hit.content).append('\n')
+        }
+        return builder.toString().take(maxChars)
+    }
+
+    fun deleteDocument(context: Context, id: String): Boolean {
+        val db = database(context)
+        val path = db.rawQuery(
+            "SELECT file_path FROM documents WHERE id = ? LIMIT 1",
+            arrayOf(id)
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } ?: return false
+        db.beginTransaction()
+        try {
+            db.delete("library_chunks", "document_id = ?", arrayOf(id))
+            db.delete("documents", "id = ?", arrayOf(id))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        File(path).delete()
+        return true
+    }
+
+    private fun extractText(context: Context, file: File, extension: String): String = when (extension) {
+        "pdf" -> {
+            PDFBoxResourceLoader.init(context.applicationContext)
+            PDDocument.load(file).use { document ->
+                PDFTextStripper().getText(document)
+            }
+        }
+        "docx" -> extractDocx(file)
+        "html", "htm" -> Html.fromHtml(file.readText(Charsets.UTF_8), Html.FROM_HTML_MODE_COMPACT).toString()
+        "xml" -> extractXml(file)
+        else -> file.readText(Charsets.UTF_8).removePrefix("\uFEFF")
+    }
+
+    private fun extractDocx(file: File): String {
+        ZipFile(file).use { zip ->
+            val entry = zip.getEntry("word/document.xml")
+                ?: throw IllegalArgumentException("El DOCX no contiene word/document.xml.")
+            val xml = zip.getInputStream(entry).use { it.readBytes() }
+            return parseXmlText(xml)
+        }
+    }
+
+    private fun extractXml(file: File): String =
+        file.inputStream().use { parseXmlText(it.readBytes()) }
+
+    private fun parseXmlText(xml: ByteArray): String {
+        val parser = Xml.newPullParser()
+        parser.setInput(ByteArrayInputStream(xml), "UTF-8")
+        val text = StringBuilder()
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.TEXT -> text.append(parser.text).append(' ')
+                XmlPullParser.END_TAG -> if (parser.name == "p" || parser.name == "row") text.append('\n')
+            }
+            event = parser.next()
+        }
+        return text.toString()
+    }
+
+    private fun splitIntoChunks(text: String): List<String> {
+        val chunks = mutableListOf<String>()
+        var start = 0
+        while (start < text.length) {
+            var end = minOf(text.length, start + CHUNK_CHARS)
+            if (end < text.length) {
+                val boundary = text.lastIndexOf('\n', end)
+                if (boundary > start + CHUNK_CHARS / 2) end = boundary
+            }
+            val chunk = text.substring(start, end).trim()
+            if (chunk.isNotEmpty()) chunks += chunk
+            if (end >= text.length) break
+            start = (end - CHUNK_OVERLAP).coerceAtLeast(start + 1)
+        }
+        return chunks
+    }
+
+    private fun ByteArray.toHex(): String =
+        joinToString(separator = "") { byte -> "%02x".format(byte) }
+}
