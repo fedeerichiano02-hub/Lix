@@ -41,6 +41,7 @@ Este documento define cuándo una versión puede considerarse la primera entrega
 - Extraer texto, dividirlo en fragmentos consultables e indexarlo localmente para recuperar solo los pasajes relevantes.
 - La primera matriz de pruebas debe incluir TXT, Markdown, JSON, CSV, HTML, PDF y DOCX. Los formatos que no se puedan leer deben informarse claramente; nunca marcar como importado algo que no se pudo procesar.
 - La biblioteca no debe volver a entrenar el modelo automáticamente cada vez que se importa un archivo. Consultar conocimiento y entrenar un modelo son procesos separados.
+- Debe poder exportarse en un único ZIP con los originales y un manifiesto; la inclusión opcional del GGUF permite trasladar el conjunto a una PC.
 - Al terminar la importación, confirmar que el archivo quedó realmente guardado e indexado. La confirmación debe reflejar el resultado real.
 
 ## 6. Herramientas de desarrollo de videojuegos
