@@ -3,6 +3,8 @@ package com.example.llama
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import java.security.MessageDigest
 import java.util.Locale
 
 /** Godot workspace bridge. The user explicitly authorizes a project folder through SAF. */
@@ -16,7 +18,12 @@ object LixProjectManager {
         return try {
             val parts = safeParts(relativePath); if (parts.isEmpty()) return false
             var parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-            for (part in parts.dropLast(1)) parent = findChild(context, tree, parent, part, true) ?: return false
+            for (part in parts.dropLast(1)) {
+                parent = findChild(context, tree, parent, part, true)
+                    ?: DocumentsContract.createDocument(
+                        context.contentResolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, part
+                    ) ?: return false
+            }
             val name = parts.last()
             var file = findChild(context, tree, parent, name, false)
             if (file == null) file = DocumentsContract.createDocument(context.contentResolver, parent, mimeFor(name), name)
@@ -34,6 +41,102 @@ object LixProjectManager {
             for (part in parts) current = findChild(context, tree, current, part, part != parts.last()) ?: return null
             context.contentResolver.openInputStream(current)?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(maxChars) }
         } catch (_: Exception) { null }
+    }
+
+    /** Copies a selected binary asset into the authorized project's res://assets folder and verifies the saved bytes. */
+    fun importAuthorizedAsset(context: Context, sourceUri: Uri): String? {
+        val tree = treeUri(context) ?: return null
+        val originalName = context.contentResolver.query(
+            sourceUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+        )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ?.takeIf { it.isNotBlank() } ?: "asset_\${System.currentTimeMillis()}"
+        val safeName = originalName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
+            .ifBlank { "asset_\${System.currentTimeMillis()}" }
+
+        return try {
+            var parent = DocumentsContract.buildDocumentUriUsingTree(
+                tree, DocumentsContract.getTreeDocumentId(tree)
+            )
+            val folder = "assets"
+            parent = findChild(context, tree, parent, folder, true)
+                ?: DocumentsContract.createDocument(
+                    context.contentResolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, folder
+                ) ?: return null
+
+            val mime = context.contentResolver.getType(sourceUri) ?: mimeFor(safeName)
+            val destination = findChild(context, tree, parent, safeName, false)
+                ?: DocumentsContract.createDocument(context.contentResolver, parent, mime, safeName)
+                ?: return null
+
+            val sourceDigest = MessageDigest.getInstance("SHA-256")
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                context.contentResolver.openOutputStream(destination, "wt")?.use { output ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        sourceDigest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                    }
+                    output.flush()
+                } ?: return null
+            } ?: return null
+
+            val savedDigest = MessageDigest.getInstance("SHA-256")
+            context.contentResolver.openInputStream(destination)?.use { saved ->
+                val buffer = ByteArray(256 * 1024)
+                while (true) {
+                    val count = saved.read(buffer)
+                    if (count < 0) break
+                    savedDigest.update(buffer, 0, count)
+                }
+            } ?: return null
+
+            if (!MessageDigest.isEqual(sourceDigest.digest(), savedDigest.digest())) return null
+            "$folder/$safeName"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Reads the project configuration and a prompt-relevant subset of existing scripts/scenes. */
+    fun detailedSnapshotForPrompt(
+        context: Context,
+        userPrompt: String,
+        maxChars: Int = 7600
+    ): String {
+        val snapshot = scanAuthorizedProject(context)
+            ?: return "No hay un proyecto Godot autorizado."
+        val output = StringBuilder("GODOT WORKSPACE ACTIVO\n")
+        if (snapshot.projectFile.isNotBlank()) {
+            output.append("project.godot:\n")
+                .append(readAuthorizedFile(context, snapshot.projectFile, 1500).orEmpty())
+                .append("\n")
+        }
+        output.append("Scripts disponibles:\n").append(snapshot.scripts.take(40).joinToString("\n"))
+            .append("\nEscenas y recursos:\n").append(snapshot.scenes.take(40).joinToString("\n"))
+            .append("\nAssets:\n").append(snapshot.assets.take(30).joinToString("\n"))
+
+        val terms = Regex("[\\p{L}\\p{N}_]{3,}")
+            .findAll(userPrompt.lowercase(Locale.ROOT))
+            .map { it.value }
+            .distinct()
+            .take(12)
+            .toList()
+        val candidates = (snapshot.scripts + snapshot.scenes).distinct()
+            .sortedByDescending { path -> terms.count { term -> path.lowercase(Locale.ROOT).contains(term) } }
+            .take(8)
+
+        for (path in candidates) {
+            if (output.length >= maxChars - 100) break
+            val remaining = maxChars - output.length
+            val content = readAuthorizedFile(context, path, minOf(900, remaining - 80)).orEmpty()
+            if (content.isNotBlank()) {
+                output.append("\n\nARCHIVO EXISTENTE: ").append(path).append("\n")
+                    .append(content)
+            }
+        }
+        return output.toString().take(maxChars)
     }
 
     fun scanAuthorizedProject(context: Context, maxEntries: Int = 120): ProjectSnapshot? {
