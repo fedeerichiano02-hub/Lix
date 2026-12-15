@@ -1,1 +1,1 @@
-Retry full Lix build using Google-hosted Maven Central mirror and limited Gradle parallel workers after upstream HTTP 429 rate limit. Includes latest local-first implementation.
+Rebuild after fixing package declarations in 3D generator Kotlin files so they can access the Godot project manager.
