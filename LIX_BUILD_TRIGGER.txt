@@ -1,1 +1,1 @@
-Complete local-first Lix source snapshot. Rebuild latest changes and run Android APK verification.
+Final integration snapshot: pinned Qwen revision, SHA-256 validation, local chat, library, memory, Godot asset verification and benchmark.
