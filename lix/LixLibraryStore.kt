@@ -132,7 +132,7 @@ object LixLibraryStore {
 
         val id = UUID.randomUUID().toString()
         val safeName = originalName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(90).ifBlank { "documento" }
-        val target = File(directory, "\${id}_$safeName")
+        val target = File(directory, "${id}_$safeName")
         val digest = MessageDigest.getInstance("SHA-256")
         var size = 0L
 
@@ -336,6 +336,10 @@ object LixLibraryStore {
      */
     fun exportArchive(context: Context, destination: Uri, includeModel: Boolean): Int {
         val docs = listDocuments(context).filter { it.status == "ready" }
+        val model = File(context.filesDir, "models/lix-qwen3-1.7b-q4_k_m.gguf")
+        if (includeModel && !model.isFile) {
+            throw IllegalStateException("El modelo Qwen todavía no está instalado en el almacenamiento privado de Lix.")
+        }
         val output = context.contentResolver.openOutputStream(destination)
             ?: throw IllegalStateException("Android no pudo crear el archivo de exportación.")
         var exported = 0
@@ -352,14 +356,14 @@ object LixLibraryStore {
                     arrayOf(document.id)
                 ).use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0) to cursor.getString(1) else null
-                } ?: throw IllegalStateException("Falta el registro del archivo \${document.title}.")
+                } ?: throw IllegalStateException("Falta el registro del archivo ${document.title}.")
 
                 val original = File(record.first)
                 if (!original.isFile) {
-                    throw IllegalStateException("No se encuentra el original de \${document.title}; exportación cancelada.")
+                    throw IllegalStateException("No se encuentra el original de ${document.title}; exportación cancelada.")
                 }
                 val safeName = document.title.replace(Regex("[^A-Za-z0-9._-]"), "_").take(90)
-                zip.putNextEntry(ZipEntry("library/originals/\${document.id}_$safeName"))
+                zip.putNextEntry(ZipEntry("library/originals/${document.id}_$safeName"))
                 original.inputStream().buffered(256 * 1024).use { it.copyTo(zip, 256 * 1024) }
                 zip.closeEntry()
 
@@ -375,7 +379,6 @@ object LixLibraryStore {
             }
 
             manifest.put("documents", entries)
-            val model = File(context.filesDir, "models/lix-qwen3-1.7b-q4_k_m.gguf")
             manifest.put("modelIncluded", includeModel && model.isFile)
             zip.putNextEntry(ZipEntry("library_manifest.json"))
             zip.write(manifest.toString(2).toByteArray(Charsets.UTF_8))
