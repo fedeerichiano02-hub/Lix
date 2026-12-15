@@ -239,6 +239,12 @@ class LixChatActivity : AppCompatActivity() {
         if (!modelReady || generating) return
         val prompt = input.text.toString().trim()
         if (prompt.isBlank()) return
+        if (LixStage1Core.handle(this, prompt)) {
+            addBubble(prompt, true)
+            addAssistantMessage("Listo. Procesé esa acción usando la memoria local de Lix.")
+            input.setText("")
+            return
+        }
         input.setText("")
         generating = true
         sendButton.isEnabled = false
@@ -250,13 +256,21 @@ class LixChatActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
+                val persistentContext = withContext(Dispatchers.IO) {
+                    LixStage1Core.modeContext(this@LixChatActivity).take(5000)
+                }
                 val libraryContext = withContext(Dispatchers.IO) {
                     LixLibraryStore.contextForPrompt(this@LixChatActivity, prompt, 4200)
                 }
-                val modelPrompt = if (libraryContext.isBlank()) {
-                    prompt
-                } else {
-                    "Consulta del usuario: $prompt\n\n$libraryContext\nUsá los fragmentos como fuentes cuando sean pertinentes. Si no alcanzan para responder, aclaralo."
+                val modelPrompt = buildString {
+                    append("Mensaje del usuario: ").append(prompt)
+                    if (persistentContext.isNotBlank()) {
+                        append("\\n\\nContexto persistente de Lix:\\n").append(persistentContext)
+                    }
+                    if (libraryContext.isNotBlank()) {
+                        append("\\n\\n").append(libraryContext)
+                        append("\\nUsá los fragmentos como fuentes cuando sean pertinentes. Si no alcanzan para responder, aclaralo.")
+                    }
                 }
                 LixLocalEngine.generate(modelPrompt).collect { piece ->
                     response.append(piece)
