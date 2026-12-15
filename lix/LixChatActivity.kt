@@ -272,11 +272,17 @@ class LixChatActivity : AppCompatActivity() {
                         append("\nUsá los fragmentos como fuentes cuando sean pertinentes. Si no alcanzan para responder, aclaralo.")
                     }
                 }
+                val thinkFilter = HiddenThinkTagFilter()
                 LixLocalEngine.generate(modelPrompt).collect { piece ->
-                    response.append(piece)
-                    responseView.text = response.toString()
-                    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                    val visible = thinkFilter.append(piece)
+                    if (visible.isNotEmpty()) {
+                        response.append(visible)
+                        responseView.text = response.toString()
+                        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                    }
                 }
+                response.append(thinkFilter.finish())
+                responseView.text = response.toString()
                 val finalText = response.toString().trim()
                 if (finalText.isNotEmpty()) {
                     LixConversationStore.append(this@LixChatActivity, "assistant", finalText)
@@ -322,5 +328,52 @@ class LixChatActivity : AppCompatActivity() {
             bottomMargin = dp(10)
         })
         return bubble
+    }
+}
+
+/** Suppresses Qwen <think> segments without leaking partial tags during streaming. */
+private class HiddenThinkTagFilter {
+    private val pending = StringBuilder()
+    private var hidden = false
+
+    fun append(chunk: String): String {
+        pending.append(chunk)
+        val visible = StringBuilder()
+        while (true) {
+            if (hidden) {
+                val close = pending.indexOf("</think>")
+                if (close >= 0) {
+                    pending.delete(0, close + 8)
+                    hidden = false
+                    continue
+                }
+                val keep = 7
+                if (pending.length > keep) pending.delete(0, pending.length - keep)
+                break
+            } else {
+                val open = pending.indexOf("<think>")
+                if (open >= 0) {
+                    visible.append(pending.substring(0, open))
+                    pending.delete(0, open + 7)
+                    hidden = true
+                    continue
+                }
+                val safeLength = (pending.length - 6).coerceAtLeast(0)
+                if (safeLength > 0) {
+                    visible.append(pending.substring(0, safeLength))
+                    pending.delete(0, safeLength)
+                }
+                break
+            }
+        }
+        return visible.toString()
+    }
+
+    fun finish(): String {
+        if (hidden) {
+            pending.clear()
+            return ""
+        }
+        return pending.toString().also { pending.clear() }
     }
 }
