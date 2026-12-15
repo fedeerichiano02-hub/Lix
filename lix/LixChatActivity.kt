@@ -254,7 +254,7 @@ class LixChatActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 try {
                     val result = LixLocalEngine.benchmark()
-                    resultView.text = "Prueba de rendimiento local\\n\\n$result\\n\\nLa medición corresponde a este teléfono y a la configuración actual."
+                    resultView.text = "Prueba de rendimiento local\n\n$result\n\nLa medición corresponde a este teléfono y a la configuración actual."
                     LixConversationStore.append(this@LixChatActivity, "user", prompt)
                     LixConversationStore.append(this@LixChatActivity, "assistant", resultView.text.toString())
                     status.text = "Benchmark local terminado"
