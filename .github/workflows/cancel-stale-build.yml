@@ -1,0 +1,19 @@
+name: Cancel stale Lix APK build
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "lix/STOP_STALE_BUILD"
+
+# This one-shot workflow deliberately shares the old build's group.
+concurrency:
+  group: lix-apk-build
+  cancel-in-progress: true
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mark stale build as superseded
+        run: echo "Cancelled stale APK build; wait for complete Lix implementation."
