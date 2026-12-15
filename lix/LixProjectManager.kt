@@ -38,7 +38,10 @@ object LixProjectManager {
         return try {
             val parts = safeParts(relativePath); if (parts.isEmpty()) return null
             var current = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-            for (part in parts) current = findChild(context, tree, current, part, part != parts.last()) ?: return null
+            for (index in parts.indices) {
+                val part = parts[index]
+                current = findChild(context, tree, current, part, index < parts.lastIndex) ?: return null
+            }
             context.contentResolver.openInputStream(current)?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(maxChars) }
         } catch (_: Exception) { null }
     }
@@ -63,9 +66,18 @@ object LixProjectManager {
                     context.contentResolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, folder
                 ) ?: return null
 
-            val mime = context.contentResolver.getType(sourceUri) ?: mimeFor(safeName)
-            val destination = findChild(context, tree, parent, safeName, false)
-                ?: DocumentsContract.createDocument(context.contentResolver, parent, mime, safeName)
+            val dot = safeName.lastIndexOf('.')
+            val baseName = if (dot > 0) safeName.substring(0, dot) else safeName
+            val extension = if (dot > 0) safeName.substring(dot) else ""
+            var uniqueName = safeName
+            var suffix = 2
+            while (findChild(context, tree, parent, uniqueName, false) != null && suffix < 1000) {
+                uniqueName = "${baseName}_${suffix}${extension}"
+                suffix++
+            }
+            if (suffix >= 1000) return null
+            val mime = context.contentResolver.getType(sourceUri) ?: mimeFor(uniqueName)
+            val destination = DocumentsContract.createDocument(context.contentResolver, parent, mime, uniqueName)
                 ?: return null
 
             val sourceDigest = MessageDigest.getInstance("SHA-256")
@@ -93,7 +105,7 @@ object LixProjectManager {
             } ?: return null
 
             if (!MessageDigest.isEqual(sourceDigest.digest(), savedDigest.digest())) return null
-            "$folder/$safeName"
+            "$folder/$uniqueName"
         } catch (_: Exception) {
             null
         }
