@@ -265,11 +265,11 @@ class LixChatActivity : AppCompatActivity() {
                 val modelPrompt = buildString {
                     append("Mensaje del usuario: ").append(prompt)
                     if (persistentContext.isNotBlank()) {
-                        append("\\n\\nContexto persistente de Lix:\\n").append(persistentContext)
+                        append("\n\nContexto persistente de Lix:\n").append(persistentContext)
                     }
                     if (libraryContext.isNotBlank()) {
-                        append("\\n\\n").append(libraryContext)
-                        append("\\nUsá los fragmentos como fuentes cuando sean pertinentes. Si no alcanzan para responder, aclaralo.")
+                        append("\n\n").append(libraryContext)
+                        append("\nUsá los fragmentos como fuentes cuando sean pertinentes. Si no alcanzan para responder, aclaralo.")
                     }
                 }
                 LixLocalEngine.generate(modelPrompt).collect { piece ->
