@@ -55,6 +55,7 @@ Este documento define cuándo una versión puede considerarse la primera entrega
 ## 7. Rendimiento y compatibilidad
 
 - Orientar la primera compilación al POCO C65 de 8 GB de RAM y Android 15.
+- Incluir una orden de benchmark local para medir la velocidad real de carga, procesamiento de entrada y generación del modelo en el dispositivo.
 - Medir tiempos reales de carga y generación, consumo de memoria, almacenamiento y estabilidad. No prometer velocidades antes de medirlas en el teléfono.
 - Manejar poca memoria, falta de espacio, cancelación de generación, rotación/recreación de actividad y cierre inesperado sin corromper la biblioteca.
 - Incluir una prueba de rendimiento accesible desde Lix.
