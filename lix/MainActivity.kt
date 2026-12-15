@@ -17,6 +17,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
@@ -69,6 +71,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(8, 10, 15)
         window.navigationBarColor = Color.rgb(8, 10, 15)
+        // Edge-to-edge + explicit IME insets: the composer must remain above the keyboard.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         buildUi()
         monitorHandler.post(monitorRunnable)
     }
@@ -82,6 +87,7 @@ class MainActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(10))
+            clipToPadding = false
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(6, 9, 16), Color.rgb(12, 16, 27), Color.rgb(18, 10, 25))
@@ -233,6 +239,20 @@ class MainActivity : AppCompatActivity() {
         }
         composer.addView(send, LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginStart = dp(8) })
         root.addView(composer, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(8) })
+
+        // Keep the entire screen (especially the message field and typed text) above the IME.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(
+                dp(14),
+                dp(12) + systemBars.top,
+                dp(14),
+                maxOf(ime.bottom, systemBars.bottom) + dp(10)
+            )
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
 
         setContentView(root)
     }
