@@ -46,13 +46,13 @@ jobs:
           settings = Path("build-app/settings.gradle.kts")
           text = settings.read_text()
           mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
-          plugin_repos = "        google()\\n        mavenCentral()"
-          dependency_repos = "        mavenCentral()\\n        google()"
+          plugin_repos = "        google()\n        mavenCentral()"
+          dependency_repos = "        mavenCentral()\n        google()"
           if mirror not in text:
               if plugin_repos not in text or dependency_repos not in text:
                   raise SystemExit("Could not locate both Gradle repository blocks")
-              text = text.replace(plugin_repos, "        google()\\n" + mirror + "\\n        mavenCentral()", 1)
-              text = text.replace(dependency_repos, "        " + mirror + "\\n        mavenCentral()\\n        google()", 1)
+              text = text.replace(plugin_repos, "        google()\n" + mirror + "\n        mavenCentral()", 1)
+              text = text.replace(dependency_repos, "        " + mirror + "\n        mavenCentral()\n        google()", 1)
               settings.write_text(text)
           PY
           cp lix/MainActivity.kt build-app/app/src/main/java/com/example/llama/MainActivity.kt
