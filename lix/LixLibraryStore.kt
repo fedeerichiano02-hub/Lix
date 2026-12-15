@@ -9,9 +9,9 @@ import android.provider.OpenableColumns
 import android.text.Html
 import android.util.Xml
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
-import org.apache.pdfbox.pdmodel.PDDocument
-import org.apache.pdfbox.text.PDFTextStripper
-import org.apache.pdfbox.io.MemoryUsageSetting
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.io.InputStream
