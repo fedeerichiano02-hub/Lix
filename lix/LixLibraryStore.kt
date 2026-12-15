@@ -35,6 +35,12 @@ object LixLibraryStore {
     private const val MAX_EXTRACTED_CHARS = 12_000_000
     private const val CHUNK_CHARS = 1100
     private const val CHUNK_OVERLAP = 180
+    private val TEXT_EXTENSIONS = setOf(
+        "txt", "md", "markdown", "json", "jsonl", "csv", "html", "htm", "xml",
+        "gd", "tscn", "tres", "gdshader", "gdextension", "godot", "cfg", "ini",
+        "yaml", "yml", "toml", "properties", "py", "kt", "java", "c", "cpp",
+        "h", "hpp", "js", "ts", "css", "sql", "log", "sh", "gradle", "kts"
+    )
 
     data class Document(
         val id: String,
@@ -118,7 +124,7 @@ object LixLibraryStore {
             ?.takeIf { it.isNotBlank() }
             ?: "documento-importado"
         val extension = originalName.substringAfterLast('.', "").lowercase()
-        val supported = setOf("txt", "md", "markdown", "json", "csv", "html", "htm", "xml", "pdf", "docx")
+        val supported = TEXT_EXTENSIONS + setOf("pdf", "docx", "zip")
         if (extension !in supported) {
             return@withContext ImportResult(
                 false, null,
@@ -406,9 +412,39 @@ object LixLibraryStore {
             }
         }
         "docx" -> extractDocx(file)
+        "zip" -> extractZip(file)
         "html", "htm" -> Html.fromHtml(file.readText(Charsets.UTF_8), Html.FROM_HTML_MODE_COMPACT).toString()
         "xml" -> extractXml(file)
         else -> file.readText(Charsets.UTF_8).removePrefix("\uFEFF")
+    }
+
+    private fun extractZip(file: File): String {
+        val output = StringBuilder()
+        ZipFile(file).use { archive ->
+            val entries = archive.entries()
+            var processed = 0
+            while (entries.hasMoreElements() && processed < 120 && output.length < MAX_EXTRACTED_CHARS) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory) continue
+                val extension = entry.name.substringAfterLast('.', "").lowercase()
+                if (extension !in TEXT_EXTENSIONS) continue
+
+                output.append("\n\n--- ").append(entry.name.take(180)).append(" ---\n")
+                val remaining = MAX_EXTRACTED_CHARS - output.length
+                val reader = archive.getInputStream(entry).bufferedReader(Charsets.UTF_8)
+                reader.use {
+                    val buffer = CharArray(8192)
+                    var count: Int
+                    var left = remaining
+                    while (left > 0 && it.read(buffer, 0, minOf(buffer.size, left)).also { n -> count = n } > 0) {
+                        output.append(buffer, 0, count)
+                        left -= count
+                    }
+                }
+                processed++
+            }
+        }
+        return output.toString()
     }
 
     private fun extractDocx(file: File): String {
