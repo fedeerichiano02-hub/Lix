@@ -41,6 +41,20 @@ jobs:
           set -euxo pipefail
           rm -rf build-app
           cp -a llama.cpp/examples/llama.android/. build-app/
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path("build-app/settings.gradle.kts")
+          text = settings.read_text()
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          plugin_repos = "        google()\\n        mavenCentral()"
+          dependency_repos = "        mavenCentral()\\n        google()"
+          if mirror not in text:
+              if plugin_repos not in text or dependency_repos not in text:
+                  raise SystemExit("Could not locate both Gradle repository blocks")
+              text = text.replace(plugin_repos, "        google()\\n" + mirror + "\\n        mavenCentral()", 1)
+              text = text.replace(dependency_repos, "        " + mirror + "\\n        mavenCentral()\\n        google()", 1)
+              settings.write_text(text)
+          PY
           cp lix/MainActivity.kt build-app/app/src/main/java/com/example/llama/MainActivity.kt
           for f in LixAutomation.kt LixAccessibilityService.kt LixWakeService.kt LixTaskService.kt LixVoiceInteractionService.kt LixVoiceSessionService.kt LixProjectManager.kt LixEvolution.kt LixVisualCreator.kt LixFeatureHub.kt LixFeatureRuntime.kt LixMegaModules.kt LixStage1Core.kt LixCapabilityStore.kt LixGodotAgent.kt LixGodotWorkspace.kt LixGodotAssetRuntime.kt LixBackgroundStore.kt LixBackgroundWorker.kt LixImageTo3D.kt LixTextTo3D.kt LixWebSearch.kt LixTaskDetailsActivity.kt LixLocalEngine.kt LixConversationStore.kt LixChatActivity.kt LixLibraryStore.kt LixLibraryActivity.kt; do cp "lix/$f" "build-app/app/src/main/java/com/example/llama/$f"; done
           cp lix/evolution_catalog.json build-app/app/src/main/java/com/example/llama/evolution_catalog.json
@@ -141,7 +155,18 @@ jobs:
         working-directory: build-app
         run: |
           chmod +x gradlew
-          ./gradlew clean assembleDebug --no-daemon
+          set -o pipefail
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt/3"
+            if ./gradlew clean assembleDebug --no-daemon --max-workers=2; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle dependency/build attempt failed; retrying after 30 seconds using the populated cache."
+              sleep 30
+            fi
+          done
+          exit 1
       - name: Verify packaged model and current modules
         run: |
           set -euxo pipefail
