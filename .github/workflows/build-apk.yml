@@ -87,11 +87,15 @@ jobs:
       - name: Download Qwen3
         run: |
           set -euxo pipefail
-          curl -L --fail --retry 5 -o build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.gguf 'https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf?download=true'
-          test -s build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.gguf
           MODEL=build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.gguf
+          MODEL_REVISION=daeb8e2
+          MODEL_SHA_EXPECTED=d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5
+          curl -L --fail --retry 5 -o "$MODEL" "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/$MODEL_REVISION/Qwen3-1.7B-Q4_K_M.gguf?download=true"
+          test -s "$MODEL"
+          echo "$MODEL_SHA_EXPECTED  $MODEL" | sha256sum -c -
           MODEL_SIZE=$(stat -c '%s' "$MODEL")
           MODEL_SHA=$(sha256sum "$MODEL" | cut -d ' ' -f 1)
+          test "$MODEL_SHA" = "$MODEL_SHA_EXPECTED"
           printf 'size=%s\nsha256=%s\n' "$MODEL_SIZE" "$MODEL_SHA" > build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.manifest
           ls -lh "$MODEL"
       - name: Verify known-good and current feature wiring
