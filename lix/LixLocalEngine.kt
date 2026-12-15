@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
+import android.os.StatFs
 
 /**
  * The only entry point for Lix's on-device language model.
@@ -115,6 +116,14 @@ object LixLocalEngine {
         val directory = File(context.filesDir, MODEL_DIRECTORY)
         if (!directory.exists() && !directory.mkdirs()) {
             throw IllegalStateException("No se pudo crear el almacenamiento privado del modelo.")
+        }
+
+        val requiredBytes = manifest.size + (128L * 1024L * 1024L)
+        val availableBytes = StatFs(directory.absolutePath).availableBytes
+        if (availableBytes < requiredBytes) {
+            throw IllegalStateException(
+                "No hay espacio suficiente para instalar Qwen. Se necesitan aproximadamente ${requiredBytes / (1024L * 1024L)} MB libres."
+            )
         }
 
         val target = File(directory, MODEL_FILE)
