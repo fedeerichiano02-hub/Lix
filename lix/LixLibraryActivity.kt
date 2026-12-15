@@ -31,6 +31,11 @@ class LixLibraryActivity : AppCompatActivity() {
     private var importing = false
 
     private val openFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) { }
+        }
         if (uris.isNotEmpty()) importFiles(uris)
     }
 
@@ -187,10 +192,11 @@ class LixLibraryActivity : AppCompatActivity() {
                     LixLibraryStore.importDocument(this@LixLibraryActivity, uri, language, topic)
                 }
                 if (result.success) successes++ else errors += result.message
-                refreshDocuments()
+                refreshDocuments(updateStatus = false)
             }
             importing = false
             importButton.isEnabled = true
+            refreshDocuments(updateStatus = false)
             status.text = if (errors.isEmpty()) {
                 "¡Listo! Ya tengo los archivos guardados e indexados. Estoy preparado para consultarlos."
             } else {
@@ -200,7 +206,7 @@ class LixLibraryActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshDocuments() {
+    private fun refreshDocuments(updateStatus: Boolean = true) {
         lifecycleScope.launch {
             val docs = withContext(Dispatchers.IO) { LixLibraryStore.listDocuments(this@LixLibraryActivity) }
             documentsPanel.removeAllViews()
