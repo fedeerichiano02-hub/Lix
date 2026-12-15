@@ -90,6 +90,9 @@ class LixChatActivity : AppCompatActivity() {
             setTextColor(Color.rgb(68, 198, 232))
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(actionChip("BIBLIOTECA") {
+            startActivity(Intent(this, LixLibraryActivity::class.java))
+        })
         header.addView(actionChip("GODOT") {
             startActivity(Intent(this, MainActivity::class.java))
         })
@@ -209,7 +212,9 @@ class LixChatActivity : AppCompatActivity() {
                 input.isEnabled = true
                 sendButton.alpha = 1f
                 input.hint = "Estoy acá. ¿Qué hacemos?"
-                addAssistantMessage("Hola. Soy Lix. Ya estoy funcionando en este teléfono, sin depender de una API externa.")
+                if (LixConversationStore.load(this@LixChatActivity, 1).isEmpty()) {
+                    addAssistantMessage("Hola. Soy Lix. Ya estoy funcionando en este teléfono, sin depender de una API externa.")
+                }
             } catch (error: Throwable) {
                 modelReady = false
                 status.text = "No se pudo iniciar el modelo local"
@@ -245,7 +250,15 @@ class LixChatActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-                LixLocalEngine.generate(prompt).collect { piece ->
+                val libraryContext = withContext(Dispatchers.IO) {
+                    LixLibraryStore.contextForPrompt(this@LixChatActivity, prompt, 4200)
+                }
+                val modelPrompt = if (libraryContext.isBlank()) {
+                    prompt
+                } else {
+                    "Consulta del usuario: $prompt\n\n$libraryContext\nUsá los fragmentos como fuentes cuando sean pertinentes. Si no alcanzan para responder, aclaralo."
+                }
+                LixLocalEngine.generate(modelPrompt).collect { piece ->
                     response.append(piece)
                     responseView.text = response.toString()
                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
