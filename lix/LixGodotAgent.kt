@@ -24,7 +24,7 @@ object LixGodotAgent {
     }
 
     fun workspacePrompt(context: Context, userPrompt: String, verification: Boolean = false): String {
-        val snapshot = LixProjectManager.snapshotForPrompt(context)
+        val snapshot = LixProjectManager.detailedSnapshotForPrompt(context, userPrompt)
         val mode = if (verification) "REVISIÓN, PRUEBA Y CORRECCIÓN" else "IMPLEMENTACIÓN COMPLETA"
         return """
 SOS LIX, AGENTE ESPECIALIZADO EN GODOT 4.x PARA DESARROLLO DE JUEGOS.
@@ -75,9 +75,15 @@ TASK_STATE: COMPLETE
         val fileRegex = Regex(
             "(?is)\\bFILE\\s*:\\s*([^\\n`]+?)\\s*\\n\\s*```(?:[a-zA-Z0-9_+.-]+)?\\s*\\n(.*?)```"
         )
+        fun writeAndVerify(path: String, content: String): Boolean {
+            if (!LixProjectManager.writeAuthorizedFile(context, path, content)) return false
+            val saved = LixProjectManager.readAuthorizedFile(context, path, content.length + 32)
+                ?: return false
+            return saved.trimEnd() == content.trimEnd()
+        }
         for (m in fileRegex.findAll(normalized)) {
             val path = sanitizeRelativePath(m.groupValues[1]) ?: continue
-            if (LixProjectManager.writeAuthorizedFile(context, path, m.groupValues[2])) count++
+            if (writeAndVerify(path, m.groupValues[2])) count++
         }
         if (count == 0) {
             val looseRegex = Regex("(?is)FILE\\s*:\\s*([^\\n`]+?)\\s*\\n\\s*```\\s*(.*?)```")
