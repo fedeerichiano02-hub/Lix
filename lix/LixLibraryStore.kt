@@ -276,12 +276,12 @@ object LixLibraryStore {
             .take(12)
             .toList()
         if (terms.isEmpty()) return emptyList()
-        val match = terms.joinToString(" OR ") { "\\"\${it.replace("\\"", "")}\\"" }
+        val match = terms.joinToString(" OR ") { "\"$it\"" }
         val result = mutableListOf<SearchHit>()
         database(context).rawQuery(
-            """SELECT c.document_id, c.title, c.body, d.language, d.topic
-               FROM library_chunks AS c
-               JOIN documents AS d ON d.id = c.document_id
+            """SELECT library_chunks.document_id, library_chunks.title, library_chunks.body, d.language, d.topic
+               FROM library_chunks
+               JOIN documents AS d ON d.id = library_chunks.document_id
                WHERE library_chunks MATCH ? AND d.status = 'ready'
                LIMIT ?""".trimIndent(),
             arrayOf(match, limit.coerceIn(1, 12).toString())
