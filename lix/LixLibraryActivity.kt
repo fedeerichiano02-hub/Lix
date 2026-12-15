@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -29,6 +30,11 @@ class LixLibraryActivity : AppCompatActivity() {
     private lateinit var topicInput: EditText
     private lateinit var importButton: TextView
     private var importing = false
+    private var pendingIncludeModel = false
+
+    private val saveExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) exportLibrary(uri, pendingIncludeModel)
+    }
 
     private val openFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
@@ -81,6 +87,7 @@ class LixLibraryActivity : AppCompatActivity() {
             setTextColor(Color.rgb(66, 198, 232))
         })
         header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(chip("EXPORTAR") { startExport() })
         header.addView(chip("VOLVER") { finish() })
         root.addView(header)
 
@@ -174,6 +181,39 @@ class LixLibraryActivity : AppCompatActivity() {
         setPadding(dp(10), dp(8), dp(10), dp(8))
         background = panel(Color.rgb(10, 25, 39))
         setOnClickListener { action() }
+    }
+
+    private fun startExport() {
+        val includeModel = CheckBox(this).apply {
+            text = "Incluir el modelo Qwen (archivo grande)"
+            textSize = 12f
+            setTextColor(Color.rgb(208, 229, 240))
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Exportar biblioteca de Lix")
+            .setMessage("Se guardará un ZIP con los archivos originales y sus categorías. También podés incluir el modelo local para trasladarlo a una PC.")
+            .setView(includeModel)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Crear ZIP") { _, _ ->
+                pendingIncludeModel = includeModel.isChecked
+                saveExport.launch("Lix_Biblioteca.zip")
+            }
+            .show()
+    }
+
+    private fun exportLibrary(destination: Uri, includeModel: Boolean) {
+        status.text = "Preparando archivo de exportación…"
+        lifecycleScope.launch {
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    LixLibraryStore.exportArchive(this@LixLibraryActivity, destination, includeModel)
+                }
+                status.text = "Exportación completa: $count archivo(s) original(es)" +
+                    if (includeModel) " y modelo Qwen." else "."
+            } catch (error: Exception) {
+                status.text = "No se pudo exportar: \${error.message ?: "error desconocido"}"
+            }
+        }
     }
 
     private fun importFiles(uris: List<Uri>) {
