@@ -1,1 +1,1 @@
-First complete-branch compile verification. This creates no user-facing APK release.
+Complete local-first Lix source snapshot. Rebuild latest changes and run Android APK verification.
