@@ -288,15 +288,31 @@ class LixChatActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val persistentContext = withContext(Dispatchers.IO) {
-                    LixStage1Core.modeContext(this@LixChatActivity).take(5000)
+                    LixStage1Core.personalContext(this@LixChatActivity).take(1800)
                 }
+                val lower = prompt.lowercase()
+                val asksAboutProject = listOf(
+                    "godot", "gdscript", ".gd", ".tscn", ".tres", "proyecto",
+                    "escena", "script", "nodo", "personaje", "enemigo", "inventario",
+                    "nivel", "mapa", "res://"
+                ).any { lower.contains(it) }
+                val projectContext = if (asksAboutProject) {
+                    withContext(Dispatchers.IO) {
+                        LixProjectManager.detailedSnapshotForPrompt(
+                            this@LixChatActivity, prompt, maxChars = 3200
+                        )
+                    }
+                } else ""
                 val libraryContext = withContext(Dispatchers.IO) {
-                    LixLibraryStore.contextForPrompt(this@LixChatActivity, prompt, 4200)
+                    LixLibraryStore.contextForPrompt(this@LixChatActivity, prompt, 3200)
                 }
                 val modelPrompt = buildString {
                     append("Mensaje del usuario: ").append(prompt)
                     if (persistentContext.isNotBlank()) {
-                        append("\n\nContexto persistente de Lix:\n").append(persistentContext)
+                        append("\n\nMemoria personal de Lix:\n").append(persistentContext)
+                    }
+                    if (projectContext.isNotBlank()) {
+                        append("\n\nContexto del proyecto Godot:\n").append(projectContext)
                     }
                     if (libraryContext.isNotBlank()) {
                         append("\n\n").append(libraryContext)
