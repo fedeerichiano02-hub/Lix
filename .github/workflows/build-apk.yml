@@ -26,15 +26,17 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platforms;android-36 build-tools;36.0.0 ndk;29.0.13113456 cmake;3.31.6'
-      - name: Get llama.cpp
-        run: git clone --depth 1 https://github.com/ggml-org/llama.cpp.git
+      - name: Get pinned llama.cpp
+        run: |
+          git clone https://github.com/ggml-org/llama.cpp.git
+          git -C llama.cpp checkout 0da2b846c5ab3a009f8ee022e065c95a3c4f4ac4
       - name: Prepare known-good Lix source tree with current Godot modules
         run: |
           set -euxo pipefail
           rm -rf build-app
           cp -a llama.cpp/examples/llama.android/. build-app/
           cp lix/MainActivity.kt build-app/app/src/main/java/com/example/llama/MainActivity.kt
-          for f in LixAutomation.kt LixAccessibilityService.kt LixWakeService.kt LixTaskService.kt LixVoiceInteractionService.kt LixVoiceSessionService.kt LixProjectManager.kt LixEvolution.kt LixVisualCreator.kt LixFeatureHub.kt LixFeatureRuntime.kt LixMegaModules.kt LixStage1Core.kt LixCapabilityStore.kt LixGodotAgent.kt LixGodotWorkspace.kt LixGodotAssetRuntime.kt LixBackgroundStore.kt LixBackgroundWorker.kt LixImageTo3D.kt LixTextTo3D.kt LixCloudAI.kt LixModelRouter.kt LixWebSearch.kt LixTaskDetailsActivity.kt; do cp "lix/$f" "build-app/app/src/main/java/com/example/llama/$f"; done
+          for f in LixAutomation.kt LixAccessibilityService.kt LixWakeService.kt LixTaskService.kt LixVoiceInteractionService.kt LixVoiceSessionService.kt LixProjectManager.kt LixEvolution.kt LixVisualCreator.kt LixFeatureHub.kt LixFeatureRuntime.kt LixMegaModules.kt LixStage1Core.kt LixCapabilityStore.kt LixGodotAgent.kt LixGodotWorkspace.kt LixGodotAssetRuntime.kt LixBackgroundStore.kt LixBackgroundWorker.kt LixImageTo3D.kt LixTextTo3D.kt LixCloudAI.kt LixWebSearch.kt LixTaskDetailsActivity.kt LixLocalEngine.kt LixConversationStore.kt LixChatActivity.kt; do cp "lix/$f" "build-app/app/src/main/java/com/example/llama/$f"; done
           cp lix/evolution_catalog.json build-app/app/src/main/java/com/example/llama/evolution_catalog.json
           mkdir -p build-app/app/src/main/res/xml build-app/app/src/main/assets/models build-app/app/src/main/res/drawable
           cp lix/accessibility_service_config.xml build-app/app/src/main/res/xml/accessibility_service_config.xml
@@ -48,6 +50,10 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p = Path('build-app/app/build.gradle.kts')
+          # Keep GGUF uncompressed so it can be copied reliably through AssetManager.
+          if 'noCompress += "gguf"' not in p.read_text():
+              s0 = p.read_text().replace('android {', 'android {\\n    androidResources { noCompress += "gguf" }', 1)
+              p.write_text(s0)
           deps = [
               '    implementation("com.google.mlkit:text-recognition:16.0.1")',
               '    implementation("com.google.mlkit:image-labeling:17.0.9")',
@@ -64,7 +70,6 @@ jobs:
           sed -i 's/-DGGML_CPU_ALL_VARIANTS=ON/-DGGML_CPU_ALL_VARIANTS=OFF/' build-app/lib/build.gradle.kts
           sed -i 's/constexpr int   DEFAULT_CONTEXT_SIZE    = 8192;/constexpr int   DEFAULT_CONTEXT_SIZE    = 2048;/' build-app/lib/src/main/cpp/ai_chat.cpp
           sed -i 's/constexpr int   BATCH_SIZE              = 512;/constexpr int   BATCH_SIZE              = 256;/' build-app/lib/src/main/cpp/ai_chat.cpp
-          python3 lix/optimization_patch.py
           python3 lix/patch_android_abi.py
           sed -i 's/applicationId = "com.example.llama.aichat"/applicationId = "com.lix.ai"/' build-app/app/build.gradle.kts
           cp lix/AndroidManifest.xml build-app/app/src/main/AndroidManifest.xml
@@ -77,7 +82,11 @@ jobs:
           set -euxo pipefail
           curl -L --fail --retry 5 -o build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.gguf 'https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf?download=true'
           test -s build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.gguf
-          ls -lh build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.gguf
+          MODEL=build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.gguf
+          MODEL_SIZE=$(stat -c '%s' "$MODEL")
+          MODEL_SHA=$(sha256sum "$MODEL" | cut -d ' ' -f 1)
+          printf 'size=%s\\nsha256=%s\\n' "$MODEL_SIZE" "$MODEL_SHA" > build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.manifest
+          ls -lh "$MODEL"
       - name: Verify known-good and current feature wiring
         run: |
           set -euxo pipefail
@@ -90,12 +99,18 @@ jobs:
           test -f build-app/app/src/main/java/com/example/llama/LixGodotAgent.kt
           test -f build-app/app/src/main/java/com/example/llama/LixGodotWorkspace.kt
           test -f build-app/app/src/main/java/com/example/llama/LixGodotAssetRuntime.kt
-          test -f build-app/app/src/main/java/com/example/llama/LixModelRouter.kt
+          test -f build-app/app/src/main/java/com/example/llama/LixLocalEngine.kt
+          test -f build-app/app/src/main/java/com/example/llama/LixConversationStore.kt
+          test -f build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
+          grep -F 'LixLocalEngine.prepare' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
+          grep -F 'LixLocalEngine.generate' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
+          if grep -R -n -F 'LixModelRouter' build-app/app/src/main/java/com/example/llama; then exit 1; fi
           test -f build-app/app/src/main/java/com/example/llama/LixBackgroundWorker.kt
           test -f build-app/app/src/main/java/com/example/llama/LixTaskDetailsActivity.kt
+          grep -F 'LixChatActivity' build-app/app/src/main/AndroidManifest.xml
           test -f build-app/app/src/main/res/xml/accessibility_service_config.xml
           test -f build-app/app/src/main/res/xml/voice_interaction_service.xml
-          grep -F 'Lix · Godot' build-app/app/src/main/java/com/example/llama/MainActivity.kt
+          grep -F 'Lix · Herramientas' build-app/app/src/main/java/com/example/llama/MainActivity.kt
           grep -F 'LixImageTo3D.start' build-app/app/src/main/java/com/example/llama/MainActivity.kt
           grep -F 'LixTaskDetailsActivity' build-app/app/src/main/AndroidManifest.xml
           if grep -R -n -F 'lix-qwen3-0.6b-q4_0.gguf' build-app/app/src/main lix --exclude-dir=.git; then exit 1; fi
@@ -110,6 +125,7 @@ jobs:
           APK=$(find build-app/app/build/outputs/apk/debug -name '*.apk' -type f | head -n 1)
           test -n "$APK"
           unzip -l "$APK" | grep -F 'assets/models/lix-qwen3-1.7b-q4_k_m.gguf'
+          unzip -l "$APK" | grep -F 'assets/models/lix-qwen3-1.7b-q4_k_m.manifest'
           if unzip -l "$APK" | grep -F 'lix-qwen3-0.6b-q4_0.gguf'; then exit 1; fi
       - name: Prepare APK artifact
         run: |
