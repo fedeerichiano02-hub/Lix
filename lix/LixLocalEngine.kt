@@ -79,10 +79,10 @@ object LixLocalEngine {
         onProgress(ModelProgress("Cargando Qwen en memoria…"))
         withContext(Dispatchers.IO) {
             current.loadModel(modelFile.absolutePath)
-            val restoredContext = LixConversationStore.load(app, 12)
+            val restoredContext = LixConversationStore.load(app, 8)
                 .joinToString("\n") { entry ->
                     val role = if (entry.role == "user") "Usuario" else "Lix"
-                    "$role: ${entry.content.take(450)}"
+                    "$role: ${entry.content.take(300)}"
                 }
             val systemPrompt = if (restoredContext.isBlank()) {
                 SYSTEM_PROMPT.trimIndent()
@@ -118,18 +118,18 @@ object LixLocalEngine {
             throw IllegalStateException("No se pudo crear el almacenamiento privado del modelo.")
         }
 
+        val target = File(directory, MODEL_FILE)
+        val marker = File(directory, "$MODEL_FILE.verified")
+        if (target.isFile && target.length() == manifest.size && marker.readTextOrNull() == manifest.sha256) {
+            return@withContext target
+        }
+
         val requiredBytes = manifest.size + (128L * 1024L * 1024L)
         val availableBytes = StatFs(directory.absolutePath).availableBytes
         if (availableBytes < requiredBytes) {
             throw IllegalStateException(
                 "No hay espacio suficiente para instalar Qwen. Se necesitan aproximadamente ${requiredBytes / (1024L * 1024L)} MB libres."
             )
-        }
-
-        val target = File(directory, MODEL_FILE)
-        val marker = File(directory, "$MODEL_FILE.verified")
-        if (target.isFile && target.length() == manifest.size && marker.readTextOrNull() == manifest.sha256) {
-            return@withContext target
         }
 
         onProgress(ModelProgress("Copiando el modelo a la memoria privada…", 0L, manifest.size))
