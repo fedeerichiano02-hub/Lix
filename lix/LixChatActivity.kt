@@ -239,6 +239,37 @@ class LixChatActivity : AppCompatActivity() {
         if (!modelReady || generating) return
         val prompt = input.text.toString().trim()
         if (prompt.isBlank()) return
+        val lowerPrompt = prompt.lowercase()
+        if (lowerPrompt.contains("prueba de velocidad") ||
+            lowerPrompt.contains("medí la velocidad") ||
+            lowerPrompt.contains("medi la velocidad") ||
+            lowerPrompt.contains("benchmark local")) {
+            input.setText("")
+            generating = true
+            sendButton.isEnabled = false
+            input.isEnabled = false
+            addBubble(prompt, true)
+            val resultView = addBubble("Midiendo el rendimiento real del motor local…", false)
+            status.text = "Ejecutando benchmark de Qwen en el teléfono…"
+            lifecycleScope.launch {
+                try {
+                    val result = LixLocalEngine.benchmark()
+                    resultView.text = "Prueba de rendimiento local\\n\\n$result\\n\\nLa medición corresponde a este teléfono y a la configuración actual."
+                    LixConversationStore.append(this@LixChatActivity, "user", prompt)
+                    LixConversationStore.append(this@LixChatActivity, "assistant", resultView.text.toString())
+                    status.text = "Benchmark local terminado"
+                } catch (error: Throwable) {
+                    resultView.text = "No se pudo completar la medición: ${error.message ?: "error desconocido"}."
+                    status.text = "Benchmark local interrumpido"
+                } finally {
+                    generating = false
+                    input.isEnabled = modelReady
+                    sendButton.isEnabled = true
+                    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                }
+            }
+            return
+        }
         if (LixStage1Core.handle(this, prompt)) {
             addBubble(prompt, true)
             addAssistantMessage("Listo. Procesé esa acción usando la memoria local de Lix.")
