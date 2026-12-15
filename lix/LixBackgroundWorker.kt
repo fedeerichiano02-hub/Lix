@@ -74,7 +74,7 @@ class LixBackgroundWorker(appContext: Context, params: WorkerParameters) : Corou
             }
 
             checkpoint(id, prompt, "running", 15, "Preparando cerebro local")
-            val engine = LixLocalEngine.prepare(applicationContext) { update ->
+            LixLocalEngine.prepare(applicationContext) { update ->
                 val percent = if (update.totalBytes > 0L) {
                     15 + (update.fraction * 10f).toInt()
                 } else 27
