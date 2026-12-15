@@ -1,1 +1,1 @@
-Final integration snapshot: pinned Qwen revision, SHA-256 validation, local chat, library, memory, Godot asset verification and benchmark.
+Build current fully integrated Lix snapshot after workflow repair. Verify pinned Qwen SHA256, APK signing and all local features.
