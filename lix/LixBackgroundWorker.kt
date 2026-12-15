@@ -167,7 +167,8 @@ Si realmente no podés hacerlo por una dependencia externa, usá TASK_STATE: WAI
             val finalMessage = buildString {
                 append(answer)
                 append("\n\nCambios aplicados realmente al proyecto: ").append(applied)
-                append("\nProyecto verificado después de la tarea: ").append(!verification.startsWith("No hay un proyecto Godot autorizado"))
+                append("\nAcceso al proyecto después de la tarea: ").append(!verification.startsWith("No hay un proyecto Godot autorizado"))
+                append("\nLix comprobó la escritura y relectura de los archivos, pero no ejecutó el editor ni el juego Godot en este teléfono.")
                 if (taskState == "failed" && applied == 0) {
                     append("\n\nIMPORTANTE: Lix no aplicó ningún cambio de archivo. La tarea NO se considera completada.")
                 }
