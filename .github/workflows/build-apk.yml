@@ -38,7 +38,7 @@ jobs:
           rm -rf build-app
           cp -a llama.cpp/examples/llama.android/. build-app/
           cp lix/MainActivity.kt build-app/app/src/main/java/com/example/llama/MainActivity.kt
-          for f in LixAutomation.kt LixAccessibilityService.kt LixWakeService.kt LixTaskService.kt LixVoiceInteractionService.kt LixVoiceSessionService.kt LixProjectManager.kt LixEvolution.kt LixVisualCreator.kt LixFeatureHub.kt LixFeatureRuntime.kt LixMegaModules.kt LixStage1Core.kt LixCapabilityStore.kt LixGodotAgent.kt LixGodotWorkspace.kt LixGodotAssetRuntime.kt LixBackgroundStore.kt LixBackgroundWorker.kt LixImageTo3D.kt LixTextTo3D.kt LixCloudAI.kt LixWebSearch.kt LixTaskDetailsActivity.kt LixLocalEngine.kt LixConversationStore.kt LixChatActivity.kt; do cp "lix/$f" "build-app/app/src/main/java/com/example/llama/$f"; done
+          for f in LixAutomation.kt LixAccessibilityService.kt LixWakeService.kt LixTaskService.kt LixVoiceInteractionService.kt LixVoiceSessionService.kt LixProjectManager.kt LixEvolution.kt LixVisualCreator.kt LixFeatureHub.kt LixFeatureRuntime.kt LixMegaModules.kt LixStage1Core.kt LixCapabilityStore.kt LixGodotAgent.kt LixGodotWorkspace.kt LixGodotAssetRuntime.kt LixBackgroundStore.kt LixBackgroundWorker.kt LixImageTo3D.kt LixTextTo3D.kt LixCloudAI.kt LixWebSearch.kt LixTaskDetailsActivity.kt LixLocalEngine.kt LixConversationStore.kt LixChatActivity.kt LixLibraryStore.kt LixLibraryActivity.kt; do cp "lix/$f" "build-app/app/src/main/java/com/example/llama/$f"; done
           cp lix/evolution_catalog.json build-app/app/src/main/java/com/example/llama/evolution_catalog.json
           mkdir -p build-app/app/src/main/res/xml build-app/app/src/main/assets/models build-app/app/src/main/res/drawable
           cp lix/accessibility_service_config.xml build-app/app/src/main/res/xml/accessibility_service_config.xml
@@ -59,7 +59,8 @@ jobs:
           deps = [
               '    implementation("com.google.mlkit:text-recognition:16.0.1")',
               '    implementation("com.google.mlkit:image-labeling:17.0.9")',
-              '    implementation("androidx.work:work-runtime-ktx:2.12.0")'
+              '    implementation("androidx.work:work-runtime-ktx:2.12.0")',
+              '    implementation("com.tom-roush:pdfbox-android:2.0.27.0")'
           ]
           missing = [d for d in deps if d not in p.read_text()]
           if missing:
@@ -104,12 +105,16 @@ jobs:
           test -f build-app/app/src/main/java/com/example/llama/LixLocalEngine.kt
           test -f build-app/app/src/main/java/com/example/llama/LixConversationStore.kt
           test -f build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
+          test -f build-app/app/src/main/java/com/example/llama/LixLibraryStore.kt
+          test -f build-app/app/src/main/java/com/example/llama/LixLibraryActivity.kt
+          grep -F 'LixLibraryStore.contextForPrompt' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
           grep -F 'LixLocalEngine.prepare' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
           grep -F 'LixLocalEngine.generate' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
           if grep -R -n -F 'LixModelRouter' build-app/app/src/main/java/com/example/llama; then exit 1; fi
           test -f build-app/app/src/main/java/com/example/llama/LixBackgroundWorker.kt
           test -f build-app/app/src/main/java/com/example/llama/LixTaskDetailsActivity.kt
           grep -F 'LixChatActivity' build-app/app/src/main/AndroidManifest.xml
+          grep -F 'LixLibraryActivity' build-app/app/src/main/AndroidManifest.xml
           test -f build-app/app/src/main/res/xml/accessibility_service_config.xml
           test -f build-app/app/src/main/res/xml/voice_interaction_service.xml
           grep -F 'Lix · Herramientas' build-app/app/src/main/java/com/example/llama/MainActivity.kt
