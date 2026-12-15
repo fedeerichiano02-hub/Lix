@@ -434,9 +434,10 @@ object LixLibraryStore {
                 val reader = archive.getInputStream(entry).bufferedReader(Charsets.UTF_8)
                 reader.use {
                     val buffer = CharArray(8192)
-                    var count: Int
                     var left = remaining
-                    while (left > 0 && it.read(buffer, 0, minOf(buffer.size, left)).also { n -> count = n } > 0) {
+                    while (left > 0) {
+                        val count = it.read(buffer, 0, minOf(buffer.size, left))
+                        if (count <= 0) break
                         output.append(buffer, 0, count)
                         left -= count
                     }
