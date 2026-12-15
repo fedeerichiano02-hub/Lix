@@ -104,10 +104,22 @@ object LixTextTo3D {
 
                 val rigUri = exportToDownloads(activity, rigFile, "Lix_Character_Rigged")
                 val animUri = exportToDownloads(activity, animFile, "Lix_Character_Animations")
+                val imported = if (LixProjectManager.hasAuthorizedProject(activity)) {
+                    withContext(Dispatchers.IO) {
+                        val rigPath = LixProjectManager.importAuthorizedAsset(activity, rigUri)
+                        val animPath = LixProjectManager.importAuthorizedAsset(activity, animUri)
+                        rigPath != null && animPath != null
+                    }
+                } else false
                 withContext(Dispatchers.Main) {
+                    val detail = if (imported) {
+                        "También importé y verifiqué el modelo y las animaciones dentro de res://assets/."
+                    } else {
+                        "Los GLB están en Descargas/Lix. Autorizá un proyecto Godot para importarlos directamente desde las herramientas."
+                    }
                     AlertDialog.Builder(activity)
                         .setTitle("Personaje 3D completo listo")
-                        .setMessage("Lix creó el personaje, texturas, esqueleto y 10 animaciones para Godot. Guardado en Descargas/Lix.")
+                        .setMessage("Lix creó el personaje, texturas y animaciones para Godot. Guardado en Descargas/Lix. $detail")
                         .setPositiveButton("Compartir personaje") { _, _ -> share(activity, rigUri) }
                         .setNeutralButton("Compartir animaciones") { _, _ -> share(activity, animUri) }
                         .setNegativeButton("Cerrar", null)
