@@ -113,9 +113,9 @@ object LixProjectManager {
                 .append(readAuthorizedFile(context, snapshot.projectFile, 1500).orEmpty())
                 .append("\n")
         }
-        output.append("Scripts disponibles:\n").append(snapshot.scripts.take(40).joinToString("\n"))
-            .append("\nEscenas y recursos:\n").append(snapshot.scenes.take(40).joinToString("\n"))
-            .append("\nAssets:\n").append(snapshot.assets.take(30).joinToString("\n"))
+        output.append("Scripts disponibles:\n").append(snapshot.scripts.take(20).joinToString("\n"))
+            .append("\nEscenas y recursos:\n").append(snapshot.scenes.take(20).joinToString("\n"))
+            .append("\nAssets:\n").append(snapshot.assets.take(12).joinToString("\n"))
 
         val terms = Regex("[\\p{L}\\p{N}_]{3,}")
             .findAll(userPrompt.lowercase(Locale.ROOT))
