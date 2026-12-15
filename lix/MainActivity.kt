@@ -314,7 +314,7 @@ class MainActivity : AppCompatActivity() {
         val id = "godot_${System.currentTimeMillis()}"
         val data = androidx.work.Data.Builder()
             .putString(LixBackgroundWorker.KEY_ID, id)
-            .putString(LixBackgroundWorker.KEY_PROMPT, LixGodotAgent.workspacePrompt(this, prompt))
+            .putString(LixBackgroundWorker.KEY_PROMPT, prompt)
             .build()
         val request = androidx.work.OneTimeWorkRequestBuilder<LixBackgroundWorker>()
             .setInputData(data)
