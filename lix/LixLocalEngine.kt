@@ -5,6 +5,8 @@ import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -37,6 +39,7 @@ object LixLocalEngine {
     """
 
     private val prepareMutex = Mutex()
+    private val generationMutex = Mutex()
     @Volatile private var engine: InferenceEngine? = null
 
     data class ModelProgress(
@@ -91,13 +94,15 @@ object LixLocalEngine {
     }
 
     /** Streams generated text from the local model. Call only after [prepare]. */
-    fun generate(prompt: String, maxNewTokens: Int = 640): Flow<String> {
+    fun generate(prompt: String, maxNewTokens: Int = 640): Flow<String> = flow {
         require(prompt.isNotBlank()) { "El mensaje está vacío." }
-        val active = checkNotNull(engine) { "El modelo local todavía no está preparado." }
-        check(active.state.value is InferenceEngine.State.ModelReady) {
-            "El motor local está ocupado o todavía no está listo."
+        generationMutex.withLock {
+            val active = checkNotNull(engine) { "El modelo local todavía no está preparado." }
+            check(active.state.value is InferenceEngine.State.ModelReady) {
+                "El motor local está ocupado o todavía no está listo."
+            }
+            active.sendUserPrompt(prompt, maxNewTokens).collect { piece -> emit(piece) }
         }
-        return active.sendUserPrompt(prompt, maxNewTokens)
     }
 
     fun isReady(): Boolean = engine?.state?.value is InferenceEngine.State.ModelReady
