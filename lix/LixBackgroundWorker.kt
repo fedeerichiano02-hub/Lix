@@ -82,8 +82,8 @@ class LixBackgroundWorker(appContext: Context, params: WorkerParameters) : Corou
             }
 
             checkpoint(id, prompt, "running", 30, "Trabajando sobre el proyecto Godot")
-            val memoryContext = LixStage1Core.modeContext(applicationContext).take(4000)
-            val libraryContext = LixLibraryStore.contextForPrompt(applicationContext, prompt, 3000)
+            val memoryContext = LixStage1Core.personalContext(applicationContext).take(1800)
+            val libraryContext = LixLibraryStore.contextForPrompt(applicationContext, prompt, 2000)
             val agentPrompt = buildString {
                 append(LixGodotAgent.workspacePrompt(applicationContext, prompt))
                 if (memoryContext.isNotBlank()) append("\n\nCONTEXTO PERSISTENTE:\n").append(memoryContext)
