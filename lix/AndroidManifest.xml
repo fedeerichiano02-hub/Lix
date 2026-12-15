@@ -22,6 +22,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".LixLibraryActivity" android:exported="false" />
         <activity android:name=".LixTaskDetailsActivity" android:exported="false" />
         <service
             android:name=".LixAccessibilityService"
