@@ -130,9 +130,18 @@ class MainActivity : AppCompatActivity() {
             content.addView(button(title, desc, action), LinearLayout.LayoutParams(-1, dp(76)).apply { bottomMargin = dp(8) })
         }
 
-        add("👤  Crear personaje 3D", "Escribí directamente qué personaje querés y Lix generará el GLB para Godot.") {
+        add("👤  Crear personaje 3D", "Generá un modelo GLB desde texto para Godot. Este servicio requiere conexión a internet.") {
             input.setText("Creá un personaje 3D realista para The Last Launch, listo para Godot")
             input.requestFocus()
+        }
+
+        add("🖼  Crear 3D desde una imagen", "Elegí una imagen de referencia y convertíla en un modelo 3D usando el servicio externo.") {
+            pending3dPrompt = input.text.toString().trim()
+                .ifBlank { "Convertí esta imagen en un personaje 3D realista listo para Godot." }
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+            }, 4102)
         }
 
         add("💬  Conversar con Lix", "Chateá con el modelo Qwen que funciona dentro del teléfono, sin claves API.") {
@@ -157,7 +166,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        add("🎞  Animar personaje", "Prepará rigging y animaciones para el personaje usando herramientas compatibles con Godot.") {
+        add("🎞  Animar personaje", "Abrí Mixamo para preparar animaciones y exportarlas a Godot.") {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.mixamo.com/")))
             } catch (_: Exception) {
@@ -167,6 +176,11 @@ class MainActivity : AppCompatActivity() {
 
         add("📁  Autorizar proyecto Godot", "Elegí la carpeta del proyecto para que Lix pueda leer y modificar archivos.") {
             LixAutomation.handle(this, "elegir proyecto godot")
+        }
+
+        add("🧩  Analizar y corregir proyecto", "Lix inspecciona scripts y escenas, propone archivos completos y verifica las escrituras.") {
+            input.setText("Analizá el proyecto Godot autorizado, encontrá errores o inconsistencias y corregí los problemas que puedas verificar.")
+            input.requestFocus()
         }
 
         add("🧩  Trabajar sobre el proyecto", "Escribí una tarea: escenas, scripts, personaje, IA, inventario, combate, movimiento o sistemas.") {
