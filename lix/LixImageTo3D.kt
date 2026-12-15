@@ -66,7 +66,12 @@ object LixImageTo3D {
                 val temp = File(activity.cacheDir, "lix_character_${System.currentTimeMillis()}.glb")
                 download(glbUrl, temp)
                 val publicUri = exportToDownloads(activity, temp)
-                withContext(Dispatchers.Main) { showResult(activity, publicUri) }
+                val projectPath = if (LixProjectManager.hasAuthorizedProject(activity)) {
+                    withContext(Dispatchers.IO) {
+                        LixProjectManager.importAuthorizedAsset(activity, publicUri)
+                    }
+                } else null
+                withContext(Dispatchers.Main) { showResult(activity, publicUri, projectPath) }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { Toast.makeText(activity, "No pude crear el modelo 3D: ${e.message ?: "error"}", Toast.LENGTH_LONG).show() }
             }
@@ -123,10 +128,15 @@ object LixImageTo3D {
         }
     }
 
-    private fun showResult(activity: Activity, uri: Uri) {
+    private fun showResult(activity: Activity, uri: Uri, projectPath: String?) {
+        val message = if (projectPath != null) {
+            "Lix creó el modelo, lo guardó en Descargas/Lix y lo importó en res://$projectPath. La copia fue verificada."
+        } else {
+            "Lix guardó el GLB en Descargas/Lix. Autorizá un proyecto Godot para importarlo directamente desde las herramientas."
+        }
         AlertDialog.Builder(activity)
             .setTitle("Modelo 3D listo")
-            .setMessage("Lix creó el personaje y guardó el GLB en Descargas/Lix.")
+            .setMessage(message)
             .setNegativeButton("Cerrar", null)
             .setPositiveButton("Compartir") { _, _ ->
                 activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
