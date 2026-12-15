@@ -3,6 +3,10 @@ name: Build Lix APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ lix-complete-rebuild ]
+    paths:
+      - "LIX_BUILD_TRIGGER.txt"
 
 concurrency:
   group: lix-apk-build
@@ -38,7 +42,7 @@ jobs:
           rm -rf build-app
           cp -a llama.cpp/examples/llama.android/. build-app/
           cp lix/MainActivity.kt build-app/app/src/main/java/com/example/llama/MainActivity.kt
-          for f in LixAutomation.kt LixAccessibilityService.kt LixWakeService.kt LixTaskService.kt LixVoiceInteractionService.kt LixVoiceSessionService.kt LixProjectManager.kt LixEvolution.kt LixVisualCreator.kt LixFeatureHub.kt LixFeatureRuntime.kt LixMegaModules.kt LixStage1Core.kt LixCapabilityStore.kt LixGodotAgent.kt LixGodotWorkspace.kt LixGodotAssetRuntime.kt LixBackgroundStore.kt LixBackgroundWorker.kt LixImageTo3D.kt LixTextTo3D.kt LixCloudAI.kt LixWebSearch.kt LixTaskDetailsActivity.kt LixLocalEngine.kt LixConversationStore.kt LixChatActivity.kt LixLibraryStore.kt LixLibraryActivity.kt; do cp "lix/$f" "build-app/app/src/main/java/com/example/llama/$f"; done
+          for f in LixAutomation.kt LixAccessibilityService.kt LixWakeService.kt LixTaskService.kt LixVoiceInteractionService.kt LixVoiceSessionService.kt LixProjectManager.kt LixEvolution.kt LixVisualCreator.kt LixFeatureHub.kt LixFeatureRuntime.kt LixMegaModules.kt LixStage1Core.kt LixCapabilityStore.kt LixGodotAgent.kt LixGodotWorkspace.kt LixGodotAssetRuntime.kt LixBackgroundStore.kt LixBackgroundWorker.kt LixImageTo3D.kt LixTextTo3D.kt LixWebSearch.kt LixTaskDetailsActivity.kt LixLocalEngine.kt LixConversationStore.kt LixChatActivity.kt LixLibraryStore.kt LixLibraryActivity.kt; do cp "lix/$f" "build-app/app/src/main/java/com/example/llama/$f"; done
           cp lix/evolution_catalog.json build-app/app/src/main/java/com/example/llama/evolution_catalog.json
           mkdir -p build-app/app/src/main/res/xml build-app/app/src/main/assets/models build-app/app/src/main/res/drawable
           cp lix/accessibility_service_config.xml build-app/app/src/main/res/xml/accessibility_service_config.xml
@@ -108,6 +112,10 @@ jobs:
           test -f build-app/app/src/main/java/com/example/llama/LixLibraryStore.kt
           test -f build-app/app/src/main/java/com/example/llama/LixLibraryActivity.kt
           grep -F 'LixLibraryStore.contextForPrompt' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
+          grep -F 'HiddenThinkTagFilter' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
+          grep -F 'LixLibraryStore.exportArchive' build-app/app/src/main/java/com/example/llama/LixLibraryActivity.kt
+          grep -F 'LixStage1Core.modeContext' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
+          grep -F 'LixLocalEngine.generate' build-app/app/src/main/java/com/example/llama/LixBackgroundWorker.kt
           grep -F 'LixLocalEngine.prepare' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
           grep -F 'LixLocalEngine.generate' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
           if grep -R -n -F 'LixModelRouter' build-app/app/src/main/java/com/example/llama; then exit 1; fi
