@@ -31,7 +31,7 @@ object LixMegaModules {
             q == "centro de control" || q.contains("centro de control de lix") -> { LixFeatureHub.show(c); true }
             q.contains("crear una imagen") || q.contains("generá una imagen") || q.contains("genera una imagen") -> { LixVisualCreator.open(c); true }
             q.contains("cerebro") || q.contains("memoria profunda") -> { toast(c, "🧠 Memoria profunda: la memoria y el aprendizaje contextual están activos."); true }
-            q.contains("conversación natural") || q.contains("conversacion natural") -> { toast(c, "🗣️ Conversación Natural: voz continua y TTS están disponibles."); true }
+            q.contains("conversación natural") || q.contains("conversacion natural") -> { toast(c, "🗣️ El chat de texto natural en español argentino funciona con Qwen local. La voz todavía no está integrada al chat."); true }
             q.contains("traductor universal") -> false
             q.contains("modo experto") -> { prefs(c).edit().putBoolean("expert", true).apply(); toast(c, "🧠 Modo Experto activado."); true }
             q.contains("modo tutor") || q.contains("activar tutor") -> { prefs(c).edit().putBoolean("tutor", true).apply(); toast(c, "📚 Modo Tutor activado."); true }
@@ -69,8 +69,8 @@ object LixMegaModules {
     }
 
     private fun visionUi(c: Context) {
-        AlertDialog.Builder(c).setTitle("👁️ Visión de Lix")
-            .setMessage("Visión: selección de imágenes, OCR y etiquetado local. La cámara requiere permiso explícito.")
+        AlertDialog.Builder(c).setTitle("👁️ Imágenes")
+            .setMessage("Podés seleccionar una imagen para convertirla en un modelo 3D mediante el servicio externo de Lix. El análisis visual general todavía no forma parte del chat local.")
             .setPositiveButton("Elegir imagen") { _, _ ->
                 if (c is Activity) c.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     type = "image/*"; addCategory(Intent.CATEGORY_OPENABLE)
@@ -79,8 +79,8 @@ object LixMegaModules {
     }
 
     private fun multimodalUi(c: Context) {
-        AlertDialog.Builder(c).setTitle("🧩 Multimodal")
-            .setMessage("Texto + voz + imágenes + OCR + archivos + generación visual conectados al núcleo de Lix.")
+        AlertDialog.Builder(c).setTitle("🧩 Capacidades de Lix")
+            .setMessage("Activos: conversación local de texto, memoria explícita, biblioteca documental offline y herramientas de proyecto Godot. La entrada/salida por voz y el análisis visual general todavía no están integrados al cerebro local. La conversión de imagen a 3D usa un servicio externo.")
             .setPositiveButton("OK", null).show()
     }
 
