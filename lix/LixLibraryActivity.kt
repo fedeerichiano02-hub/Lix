@@ -158,7 +158,7 @@ class LixLibraryActivity : AppCompatActivity() {
         EditText(this).apply {
             hint = hintText
             textSize = 12f
-            singleLine = true
+            setSingleLine(true)
             setTextColor(Color.rgb(230, 242, 250))
             setHintTextColor(Color.rgb(111, 137, 155))
             setPadding(dp(13), 0, dp(13), 0)
