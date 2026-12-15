@@ -49,9 +49,9 @@ object LixProjectManager {
         val originalName = context.contentResolver.query(
             sourceUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
         )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-            ?.takeIf { it.isNotBlank() } ?: "asset_\${System.currentTimeMillis()}"
+            ?.takeIf { it.isNotBlank() } ?: "asset_${System.currentTimeMillis()}"
         val safeName = originalName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
-            .ifBlank { "asset_\${System.currentTimeMillis()}" }
+            .ifBlank { "asset_${System.currentTimeMillis()}" }
 
         return try {
             var parent = DocumentsContract.buildDocumentUriUsingTree(
