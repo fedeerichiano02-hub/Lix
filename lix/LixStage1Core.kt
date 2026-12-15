@@ -47,6 +47,23 @@ object LixStage1Core {
         return false
     }
 
+    fun personalContext(c: Context): String {
+        val memories = readItems(c, MEM).takeLast(4).map { it.take(250) }
+        val lessons = readItems(c, LESSONS).takeLast(4).map { it.take(250) }
+        val project = prefs(c).getString(PROJECT, null)
+        return buildString {
+            if (project != null) append("Proyecto activo: ").append(project).append("\n")
+            if (memories.isNotEmpty()) {
+                append("Memoria relevante:\n")
+                memories.forEach { append("- ").append(it).append("\n") }
+            }
+            if (lessons.isNotEmpty()) {
+                append("Aprendizajes explícitos:\n")
+                lessons.forEach { append("- ").append(it).append("\n") }
+            }
+        }.take(1800).trim()
+    }
+
     fun modeContext(c: Context): String {
         val memories = readItems(c, MEM).takeLast(4).map { it.take(250) }
         val lessons = readItems(c, LESSONS).takeLast(4).map { it.take(250) }
@@ -61,7 +78,9 @@ object LixStage1Core {
 
     fun remember(c: Context, text: String, source: String) { appendItem(c, MEM, JSONObject().apply { put("text", text.take(1000)); put("source", source); put("time", System.currentTimeMillis()) }.toString(), 200) }
     fun learn(c: Context, text: String) { appendItem(c, LESSONS, JSONObject().apply { put("text", text.take(1000)); put("time", System.currentTimeMillis()) }.toString(), 200) }
-    fun setActiveProject(c: Context, project: String) { prefs(c).edit().putString(PROJECT, project.take(500)).apply() }
+    fun setActiveProject(c: Context, project: String) {
+        prefs(c).edit().putString(PROJECT, project.take(500)).putBoolean("godot_mode", true).apply()
+    }
     private fun appendItem(c: Context, key: String, value: String, max: Int) { val old = try { JSONArray(prefs(c).getString(key, "[]")) } catch (_: Exception) { JSONArray() }; val out = JSONArray(); val start = maxOf(0, old.length() - max + 1); for (i in start until old.length()) out.put(old.optString(i)); out.put(value); prefs(c).edit().putString(key, out.toString()).apply() }
     private fun readItems(c: Context, key: String): List<String> { val a = try { JSONArray(prefs(c).getString(key, "[]")) } catch (_: Exception) { JSONArray() }; val out = mutableListOf<String>(); for (i in 0 until a.length()) { val raw = a.optString(i); try { out += JSONObject(raw).optString("text", raw) } catch (_: Exception) { out += raw } }; return out }
     private fun showMemory(c: Context) { val mem = readItems(c, MEM); val lessons = readItems(c, LESSONS); val body = StringBuilder("MEMORIA\n\n"); if (mem.isEmpty()) body.append("No hay recuerdos explícitos.\n") else mem.takeLast(30).forEach { body.append("• ").append(it).append("\n") }; body.append("\nAPRENDIZAJES\n\n"); if (lessons.isEmpty()) body.append("No hay aprendizajes explícitos.") else lessons.takeLast(30).forEach { body.append("• ").append(it).append("\n") }; AlertDialog.Builder(c).setTitle("🧠 Memoria de Lix").setMessage(body.toString()).setPositiveButton("Cerrar", null).show() }
