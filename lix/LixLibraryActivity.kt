@@ -1,5 +1,6 @@
 package com.example.llama
 
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -211,7 +212,7 @@ class LixLibraryActivity : AppCompatActivity() {
                 status.text = "Exportación completa: $count archivo(s) original(es)" +
                     if (includeModel) " y modelo Qwen." else "."
             } catch (error: Exception) {
-                status.text = "No se pudo exportar: \${error.message ?: "error desconocido"}"
+                status.text = "No se pudo exportar: ${error.message ?: "error desconocido"}"
             }
         }
     }
@@ -222,12 +223,12 @@ class LixLibraryActivity : AppCompatActivity() {
         importButton.isEnabled = false
         val language = languageInput.text.toString().trim().ifBlank { "auto" }
         val topic = topicInput.text.toString().trim().ifBlank { "general" }
-        status.text = "Importando \${uris.size} archivo(s)…"
+        status.text = "Importando ${uris.size} archivo(s)…"
         lifecycleScope.launch {
             var successes = 0
             val errors = mutableListOf<String>()
             for ((index, uri) in uris.withIndex()) {
-                status.text = "Procesando archivo \${index + 1} de \${uris.size}…"
+                status.text = "Procesando archivo ${index + 1} de ${uris.size}…"
                 val result = withContext(Dispatchers.IO) {
                     LixLibraryStore.importDocument(this@LixLibraryActivity, uri, language, topic)
                 }
@@ -240,7 +241,7 @@ class LixLibraryActivity : AppCompatActivity() {
             status.text = if (errors.isEmpty()) {
                 "¡Listo! Ya tengo los archivos guardados e indexados. Estoy preparado para consultarlos."
             } else {
-                "$successes de \${uris.size} archivo(s) quedaron listos. \${errors.joinToString(" · ")}"
+                "$successes de ${uris.size} archivo(s) quedaron listos. ${errors.joinToString(" · ")}"
             }
             Toast.makeText(this@LixLibraryActivity, status.text, Toast.LENGTH_LONG).show()
         }
@@ -255,7 +256,7 @@ class LixLibraryActivity : AppCompatActivity() {
                 return@launch
             }
             val readyCount = docs.count { it.status == "ready" }
-            status.text = "$readyCount archivo(s) listos · \${docs.size} registro(s) en la biblioteca"
+            status.text = "$readyCount archivo(s) listos · ${docs.size} registro(s) en la biblioteca"
             docs.forEach { document ->
                 val card = LinearLayout(this@LixLibraryActivity).apply {
                     orientation = LinearLayout.VERTICAL
@@ -270,9 +271,9 @@ class LixLibraryActivity : AppCompatActivity() {
                 })
                 card.addView(TextView(this@LixLibraryActivity).apply {
                     text = if (document.status == "ready") {
-                        ".\${document.extension} · \${document.language} · \${document.topic} · \${document.extractedChars} caracteres"
+                        ".${document.extension} · ${document.language} · ${document.topic} · ${document.extractedChars} caracteres"
                     } else {
-                        "No indexado · \${document.error}"
+                        "No indexado · ${document.error}"
                     }
                     textSize = 10f
                     setTextColor(if (document.status == "ready") Color.rgb(114, 182, 202) else Color.rgb(240, 160, 135))
@@ -289,7 +290,7 @@ class LixLibraryActivity : AppCompatActivity() {
     private fun confirmDelete(document: LixLibraryStore.Document) {
         android.app.AlertDialog.Builder(this)
             .setTitle("Eliminar archivo")
-            .setMessage("¿Querés eliminar \${document.title} de la biblioteca de Lix?")
+            .setMessage("¿Querés eliminar ${document.title} de la biblioteca de Lix?")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Eliminar") { _, _ ->
                 lifecycleScope.launch {
@@ -340,7 +341,7 @@ class LixLibraryActivity : AppCompatActivity() {
                         bottomMargin = dp(8)
                     })
                 }
-                status.text = "Encontré \${hits.size} fragmento(s) en tu biblioteca local."
+                status.text = "Encontré ${hits.size} fragmento(s) en tu biblioteca local."
             }
         }
     }
