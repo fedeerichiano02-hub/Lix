@@ -89,7 +89,7 @@ TASK_STATE: COMPLETE
             val looseRegex = Regex("(?is)FILE\\s*:\\s*([^\\n`]+?)\\s*\\n\\s*```\\s*(.*?)```")
             for (m in looseRegex.findAll(normalized)) {
                 val path = sanitizeRelativePath(m.groupValues[1]) ?: continue
-                if (LixProjectManager.writeAuthorizedFile(context, path, m.groupValues[2])) count++
+                if (writeAndVerify(path, m.groupValues[2])) count++
             }
         }
         return count
