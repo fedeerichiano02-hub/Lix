@@ -10,15 +10,12 @@ import android.content.pm.ServiceInfo
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
-import com.arm.aichat.AiChat
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
-import java.io.File
-import java.io.FileOutputStream
 
 /** Persistent long-running worker, independent from MainActivity. */
 class LixBackgroundWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
@@ -76,25 +73,25 @@ class LixBackgroundWorker(appContext: Context, params: WorkerParameters) : Corou
                 return Result.failure()
             }
 
-            val model = File(applicationContext.filesDir, "models/lix-qwen3-1.7b-q4_k_m.gguf")
-            if (!model.exists()) {
-                checkpoint(id, prompt, "running", 15, "Preparando modelo local")
-                model.parentFile?.mkdirs()
-                applicationContext.assets.open("models/lix-qwen3-1.7b-q4_k_m.gguf").use { src ->
-                    FileOutputStream(model).use { dst -> src.copyTo(dst) }
-                }
+            checkpoint(id, prompt, "running", 15, "Preparando cerebro local")
+            val engine = LixLocalEngine.prepare(applicationContext) { update ->
+                val percent = if (update.totalBytes > 0L) {
+                    15 + (update.fraction * 10f).toInt()
+                } else 27
+                checkpoint(id, prompt, "running", percent, update.phase)
             }
 
-            checkpoint(id, prompt, "running", 20, "Cargando modelo local")
-            val engine = AiChat.getInferenceEngine(applicationContext)
-            engine.loadModel(model.absolutePath)
-            engine.setSystemPrompt("Sos Lix, asistente de desarrollo. Trabajás de forma autónoma sobre la tarea solicitada. Respondé en español argentino. No inventes archivos ni resultados. Si la tarea involucra Godot, inspeccioná primero el proyecto y respetá los sistemas existentes. En tareas de proyecto, generá operaciones FILE reales para modificar el proyecto autorizado y verificá el resultado. Guardá avances y explicá claramente qué hiciste y qué quedó pendiente.")
-
             checkpoint(id, prompt, "running", 30, "Trabajando sobre el proyecto Godot")
-            val agentPrompt = LixGodotAgent.workspacePrompt(applicationContext, prompt)
+            val memoryContext = LixStage1Core.modeContext(applicationContext).take(4000)
+            val libraryContext = LixLibraryStore.contextForPrompt(applicationContext, prompt, 3000)
+            val agentPrompt = buildString {
+                append(LixGodotAgent.workspacePrompt(applicationContext, prompt))
+                if (memoryContext.isNotBlank()) append("\n\nCONTEXTO PERSISTENTE:\n").append(memoryContext)
+                if (libraryContext.isNotBlank()) append("\n\n").append(libraryContext)
+            }
             val result = StringBuilder()
             var chunks = 0
-            engine.sendUserPrompt(agentPrompt).collect { piece ->
+            LixLocalEngine.generate(agentPrompt, 800).collect { piece ->
                 result.append(piece)
                 chunks++
                 if (chunks % CHECKPOINT_EVERY_CHUNKS == 0) {
@@ -143,7 +140,7 @@ TASK_STATE: COMPLETE
 Si realmente no podés hacerlo por una dependencia externa, usá TASK_STATE: WAITING_EXTERNAL.
 """.trimIndent()
                 val repair = StringBuilder()
-                engine.sendUserPrompt(repairPrompt).collect { piece -> repair.append(piece) }
+                LixLocalEngine.generate(repairPrompt, 800).collect { piece -> repair.append(piece) }
                 answer = repair.toString()
                     .replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "")
                     .trim()
