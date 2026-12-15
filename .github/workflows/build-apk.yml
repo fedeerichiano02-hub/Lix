@@ -116,6 +116,10 @@ jobs:
           grep -F 'LixLibraryStore.exportArchive' build-app/app/src/main/java/com/example/llama/LixLibraryActivity.kt
           grep -F 'LixStage1Core.modeContext' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
           grep -F 'LixLocalEngine.generate' build-app/app/src/main/java/com/example/llama/LixBackgroundWorker.kt
+          grep -F 'fun benchmark()' build-app/app/src/main/java/com/example/llama/LixLocalEngine.kt
+          grep -F 'LixLocalEngine.benchmark()' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
+          grep -F 'importAuthorizedAsset' build-app/app/src/main/java/com/example/llama/LixProjectManager.kt
+          grep -F 'detailedSnapshotForPrompt' build-app/app/src/main/java/com/example/llama/LixGodotAgent.kt
           grep -F 'LixLocalEngine.prepare' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
           grep -F 'LixLocalEngine.generate' build-app/app/src/main/java/com/example/llama/LixChatActivity.kt
           if grep -R -n -F 'LixModelRouter' build-app/app/src/main/java/com/example/llama; then exit 1; fi
