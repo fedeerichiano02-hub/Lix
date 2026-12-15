@@ -1,1 +1,1 @@
-Full Lix rebuild snapshot: corrected Android PDFBox imports and EditText API; includes local Qwen, chat, memory, library export/import and Godot verified asset workflows.
+Retry full Lix build using Google-hosted Maven Central mirror and limited Gradle parallel workers after upstream HTTP 429 rate limit. Includes latest local-first implementation.
