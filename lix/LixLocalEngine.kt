@@ -76,14 +76,14 @@ object LixLocalEngine {
         withContext(Dispatchers.IO) {
             current.loadModel(modelFile.absolutePath)
             val restoredContext = LixConversationStore.load(app, 12)
-                .joinToString("\\n") { entry ->
+                .joinToString("\n") { entry ->
                     val role = if (entry.role == "user") "Usuario" else "Lix"
                     "$role: ${entry.content.take(450)}"
                 }
             val systemPrompt = if (restoredContext.isBlank()) {
                 SYSTEM_PROMPT.trimIndent()
             } else {
-                SYSTEM_PROMPT.trimIndent() + "\\n\\nContexto reciente restaurado de la conversación:\\n" + restoredContext
+                SYSTEM_PROMPT.trimIndent() + "\n\nContexto reciente restaurado de la conversación:\n" + restoredContext
             }
             current.setSystemPrompt(systemPrompt)
         }
