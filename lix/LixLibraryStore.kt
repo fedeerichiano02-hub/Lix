@@ -11,9 +11,10 @@ import android.util.Xml
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.text.PDFTextStripper
+import org.apache.pdfbox.io.MemoryUsageSetting
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
-import java.io.ByteArrayInputStream
+import java.io.InputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -32,7 +33,7 @@ object LixLibraryStore {
     private const val DATABASE_NAME = "lix_library.db"
     private const val DATABASE_VERSION = 1
     private const val MAX_FILE_BYTES = 256L * 1024L * 1024L
-    private const val MAX_EXTRACTED_CHARS = 12_000_000
+    private const val MAX_EXTRACTED_CHARS = 8_000_000
     private const val CHUNK_CHARS = 1100
     private const val CHUNK_OVERLAP = 180
     private val TEXT_EXTENSIONS = setOf(
@@ -407,16 +408,39 @@ object LixLibraryStore {
     private fun extractText(context: Context, file: File, extension: String): String = when (extension) {
         "pdf" -> {
             PDFBoxResourceLoader.init(context.applicationContext)
-            PDDocument.load(file).use { document ->
-                PDFTextStripper().getText(document)
+            PDDocument.load(file, MemoryUsageSetting.setupTempFileOnly()).use { document ->
+                val stripper = PDFTextStripper()
+                val output = StringBuilder()
+                for (page in 1..document.numberOfPages) {
+                    stripper.startPage = page
+                    stripper.endPage = page
+                    val pageText = stripper.getText(document)
+                    val remaining = MAX_EXTRACTED_CHARS - output.length
+                    if (remaining <= 0) break
+                    output.append(pageText.take(remaining))
+                    if (output.length >= MAX_EXTRACTED_CHARS) break
+                }
+                output.toString()
             }
         }
         "docx" -> extractDocx(file)
         "zip" -> extractZip(file)
-        "html", "htm" -> Html.fromHtml(file.readText(Charsets.UTF_8), Html.FROM_HTML_MODE_COMPACT).toString()
+        "html", "htm" -> Html.fromHtml(readTextLimited(file), Html.FROM_HTML_MODE_COMPACT).toString()
         "xml" -> extractXml(file)
-        else -> file.readText(Charsets.UTF_8).removePrefix("\uFEFF")
+        else -> readTextLimited(file)
     }
+
+    private fun readTextLimited(file: File, maxChars: Int = MAX_EXTRACTED_CHARS): String =
+        file.bufferedReader(Charsets.UTF_8).use { reader ->
+            val output = StringBuilder(minOf(maxChars, 64 * 1024))
+            val buffer = CharArray(8192)
+            while (output.length < maxChars) {
+                val count = reader.read(buffer, 0, minOf(buffer.size, maxChars - output.length))
+                if (count <= 0) break
+                output.append(buffer, 0, count)
+            }
+            output.toString().removePrefix("\uFEFF")
+        }
 
     private fun extractZip(file: File): String {
         val output = StringBuilder()
@@ -452,22 +476,24 @@ object LixLibraryStore {
         ZipFile(file).use { zip ->
             val entry = zip.getEntry("word/document.xml")
                 ?: throw IllegalArgumentException("El DOCX no contiene word/document.xml.")
-            val xml = zip.getInputStream(entry).use { it.readBytes() }
-            return parseXmlText(xml)
+            return zip.getInputStream(entry).use { parseXmlText(it) }
         }
     }
 
     private fun extractXml(file: File): String =
-        file.inputStream().use { parseXmlText(it.readBytes()) }
+        file.inputStream().use { parseXmlText(it) }
 
-    private fun parseXmlText(xml: ByteArray): String {
+    private fun parseXmlText(input: InputStream): String {
         val parser = Xml.newPullParser()
-        parser.setInput(ByteArrayInputStream(xml), "UTF-8")
+        parser.setInput(input, "UTF-8")
         val text = StringBuilder()
         var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
+        while (event != XmlPullParser.END_DOCUMENT && text.length < MAX_EXTRACTED_CHARS) {
             when (event) {
-                XmlPullParser.TEXT -> text.append(parser.text).append(' ')
+                XmlPullParser.TEXT -> {
+                    val remaining = MAX_EXTRACTED_CHARS - text.length
+                    text.append(parser.text.take(remaining)).append(' ')
+                }
                 XmlPullParser.END_TAG -> if (parser.name == "p" || parser.name == "row") text.append('\n')
             }
             event = parser.next()
