@@ -52,7 +52,7 @@ jobs:
           p = Path('build-app/app/build.gradle.kts')
           # Keep GGUF uncompressed so it can be copied reliably through AssetManager.
           if 'noCompress += "gguf"' not in p.read_text():
-              s0 = p.read_text().replace('android {', 'android {\\n    androidResources { noCompress += "gguf" }', 1)
+              s0 = p.read_text().replace('android {', 'android {\n    androidResources { noCompress += "gguf" }', 1)
               p.write_text(s0)
           deps = [
               '    implementation("com.google.mlkit:text-recognition:16.0.1")',
@@ -65,8 +65,8 @@ jobs:
               p.write_text(s)
           PY
           sed -i 's#^set(LLAMA_SRC.*#set(LLAMA_SRC ${CMAKE_CURRENT_LIST_DIR}/../../../../../llama.cpp)#' build-app/lib/src/main/cpp/CMakeLists.txt
-          sed -i '/minSdk = 33/a\        ndk { abiFilters += listOf("armeabi-v7a") }' build-app/app/build.gradle.kts
-          sed -i '/abiFilters += listOf/c\             abiFilters += listOf("armeabi-v7a")' build-app/lib/build.gradle.kts
+          sed -i '/minSdk = 33/a\        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }' build-app/app/build.gradle.kts
+          sed -i '/abiFilters += listOf/c\             abiFilters += listOf("arm64-v8a", "armeabi-v7a")' build-app/lib/build.gradle.kts
           sed -i 's/-DGGML_CPU_ALL_VARIANTS=ON/-DGGML_CPU_ALL_VARIANTS=OFF/' build-app/lib/build.gradle.kts
           sed -i 's/constexpr int   DEFAULT_CONTEXT_SIZE    = 8192;/constexpr int   DEFAULT_CONTEXT_SIZE    = 2048;/' build-app/lib/src/main/cpp/ai_chat.cpp
           sed -i 's/constexpr int   BATCH_SIZE              = 512;/constexpr int   BATCH_SIZE              = 256;/' build-app/lib/src/main/cpp/ai_chat.cpp
@@ -85,7 +85,7 @@ jobs:
           MODEL=build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.gguf
           MODEL_SIZE=$(stat -c '%s' "$MODEL")
           MODEL_SHA=$(sha256sum "$MODEL" | cut -d ' ' -f 1)
-          printf 'size=%s\\nsha256=%s\\n' "$MODEL_SIZE" "$MODEL_SHA" > build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.manifest
+          printf 'size=%s\nsha256=%s\n' "$MODEL_SIZE" "$MODEL_SHA" > build-app/app/src/main/assets/models/lix-qwen3-1.7b-q4_k_m.manifest
           ls -lh "$MODEL"
       - name: Verify known-good and current feature wiring
         run: |
