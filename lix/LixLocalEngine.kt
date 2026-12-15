@@ -106,6 +106,15 @@ object LixLocalEngine {
         }
     }
 
+    /** Runs llama.cpp's local prompt/generation benchmark while holding the shared engine lock. */
+    suspend fun benchmark(): String = generationMutex.withLock {
+        val active = checkNotNull(engine) { "El modelo local todavía no está preparado." }
+        check(active.state.value is InferenceEngine.State.ModelReady) {
+            "El motor local está ocupado o todavía no está listo."
+        }
+        active.bench(pp = 128, tg = 64, pl = 1, nr = 1)
+    }
+
     fun isReady(): Boolean = engine?.state?.value is InferenceEngine.State.ModelReady
 
     private suspend fun ensureModelFile(
