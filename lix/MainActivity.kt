@@ -38,8 +38,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun card(color: Int = Color.rgb(20, 24, 32)): GradientDrawable =
-        GradientDrawable().apply { setColor(color); cornerRadius = dp(16).toFloat(); setStroke(dp(1), Color.rgb(55, 65, 80)) }
+    private fun card(color: Int = Color.rgb(10, 19, 31)): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius = dp(16).toFloat(); setStroke(dp(1), Color.rgb(27, 77, 101)) }
 
     private fun button(title: String, description: String, action: () -> Unit): View {
         val box = LinearLayout(this).apply {
@@ -67,8 +67,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(8, 10, 15)
-        window.navigationBarColor = Color.rgb(8, 10, 15)
+        window.statusBarColor = Color.rgb(5, 9, 17)
+        window.navigationBarColor = Color.rgb(5, 9, 17)
         buildUi()
         monitorHandler.post(monitorRunnable)
     }
@@ -92,7 +92,7 @@ class MainActivity : AppCompatActivity() {
         header.addView(TextView(this).apply {
             text = "Lix · Herramientas"
             textSize = 25f
-            setTextColor(Color.WHITE)
+            setTextColor(Color.rgb(225, 246, 255))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, dp(56), 1f))
         header.addView(TextView(this).apply {
@@ -418,11 +418,27 @@ class MainActivity : AppCompatActivity() {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             } catch (_: Exception) { }
             getSharedPreferences("lix", MODE_PRIVATE).edit().putString(LixAutomation.PREF_TREE_URI, uri.toString()).apply()
+            LixStage1Core.setActiveProject(this, "Proyecto Godot autorizado")
             status.text = "Proyecto Godot autorizado correctamente"
             Toast.makeText(this, "Proyecto Godot autorizado.", Toast.LENGTH_SHORT).show()
         } else if (requestCode == 4103) {
-            status.text = "Asset seleccionado · listo para incorporar"
-            Toast.makeText(this, "Asset seleccionado.", Toast.LENGTH_SHORT).show()
+            val uri = data.data ?: return
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) { }
+            if (!LixProjectManager.hasAuthorizedProject(this)) {
+                status.text = "Primero autorizá un proyecto Godot"
+                Toast.makeText(this, "No hay un proyecto Godot autorizado.", Toast.LENGTH_LONG).show()
+                return
+            }
+            status.text = "Copiando asset al proyecto…"
+            Thread {
+                val imported = LixProjectManager.importAuthorizedAsset(this, uri)
+                runOnUiThread {
+                    status.text = if (imported != null) "Asset importado en res://$imported" else "No se pudo verificar la importación del asset"
+                    Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
+                }
+            }.start()
         }
     }
 }
