@@ -18,6 +18,8 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipFile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -326,6 +328,70 @@ object LixLibraryStore {
         }
         File(path).delete()
         return true
+    }
+
+    /**
+     * Exports all original documents and a manifest to one ZIP archive.
+     * Optionally includes the locally installed Qwen GGUF for future PC migration.
+     */
+    fun exportArchive(context: Context, destination: Uri, includeModel: Boolean): Int {
+        val docs = listDocuments(context).filter { it.status == "ready" }
+        val output = context.contentResolver.openOutputStream(destination)
+            ?: throw IllegalStateException("Android no pudo crear el archivo de exportación.")
+        var exported = 0
+        ZipOutputStream(output.buffered(256 * 1024)).use { zip ->
+            val manifest = JSONObject()
+                .put("format", "lix-library-export")
+                .put("version", 1)
+                .put("createdAt", System.currentTimeMillis())
+            val entries = org.json.JSONArray()
+
+            for (document in docs) {
+                val record = database(context).rawQuery(
+                    "SELECT file_path, sha256 FROM documents WHERE id = ? LIMIT 1",
+                    arrayOf(document.id)
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) to cursor.getString(1) else null
+                } ?: throw IllegalStateException("Falta el registro del archivo \${document.title}.")
+
+                val original = File(record.first)
+                if (!original.isFile) {
+                    throw IllegalStateException("No se encuentra el original de \${document.title}; exportación cancelada.")
+                }
+                val safeName = document.title.replace(Regex("[^A-Za-z0-9._-]"), "_").take(90)
+                zip.putNextEntry(ZipEntry("library/originals/\${document.id}_$safeName"))
+                original.inputStream().buffered(256 * 1024).use { it.copyTo(zip, 256 * 1024) }
+                zip.closeEntry()
+
+                entries.put(JSONObject()
+                    .put("id", document.id)
+                    .put("name", document.title)
+                    .put("extension", document.extension)
+                    .put("language", document.language)
+                    .put("topic", document.topic)
+                    .put("sha256", record.second)
+                    .put("sizeBytes", document.sizeBytes))
+                exported++
+            }
+
+            manifest.put("documents", entries)
+            val model = File(context.filesDir, "models/lix-qwen3-1.7b-q4_k_m.gguf")
+            manifest.put("modelIncluded", includeModel && model.isFile)
+            zip.putNextEntry(ZipEntry("library_manifest.json"))
+            zip.write(manifest.toString(2).toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+
+            if (includeModel) {
+                if (!model.isFile) {
+                    throw IllegalStateException("El modelo Qwen todavía no está instalado en el almacenamiento privado de Lix.")
+                }
+                zip.putNextEntry(ZipEntry("model/Qwen3-1.7B-Q4_K_M.gguf"))
+                model.inputStream().buffered(1024 * 1024).use { it.copyTo(zip, 1024 * 1024) }
+                zip.closeEntry()
+            }
+            zip.finish()
+        }
+        return exported
     }
 
     private fun extractText(context: Context, file: File, extension: String): String = when (extension) {
