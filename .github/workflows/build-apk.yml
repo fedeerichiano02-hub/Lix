@@ -28,8 +28,10 @@ jobs:
           packages: 'platforms;android-36 build-tools;36.0.0 ndk;29.0.13113456 cmake;3.31.6'
       - name: Get pinned llama.cpp
         run: |
-          git clone https://github.com/ggml-org/llama.cpp.git
-          git -C llama.cpp checkout 0da2b846c5ab3a009f8ee022e065c95a3c4f4ac4
+          git init llama.cpp
+          git -C llama.cpp remote add origin https://github.com/ggml-org/llama.cpp.git
+          git -C llama.cpp fetch --depth 1 origin 0da2b846c5ab3a009f8ee022e065c95a3c4f4ac4
+          git -C llama.cpp checkout --detach FETCH_HEAD
       - name: Prepare known-good Lix source tree with current Godot modules
         run: |
           set -euxo pipefail
