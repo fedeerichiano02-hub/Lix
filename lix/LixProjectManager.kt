@@ -103,7 +103,7 @@ object LixProjectManager {
     fun detailedSnapshotForPrompt(
         context: Context,
         userPrompt: String,
-        maxChars: Int = 7600
+        maxChars: Int = 5800
     ): String {
         val snapshot = scanAuthorizedProject(context)
             ?: return "No hay un proyecto Godot autorizado."
