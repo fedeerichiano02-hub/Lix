@@ -1,1 +1,1 @@
-Build current fully integrated Lix snapshot after workflow repair. Verify pinned Qwen SHA256, APK signing and all local features.
+Full Lix rebuild snapshot: corrected Android PDFBox imports and EditText API; includes local Qwen, chat, memory, library export/import and Godot verified asset workflows.
