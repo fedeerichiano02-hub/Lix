@@ -180,3 +180,4 @@ jobs:
           path: build-app/dist/Lix.apk
           if-no-files-found: error
           compression-level: 0
+          compression-level: 0
