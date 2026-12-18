@@ -1,1 +1,2 @@
 Rebuild after fixing package declarations in 3D generator Kotlin files so they can access the Godot project manager.
+Rebuild with R8 ignore for optional PDFBox JPEG2000 decoder.
