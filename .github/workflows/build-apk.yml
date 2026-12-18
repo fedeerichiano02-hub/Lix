@@ -1,4 +1,7 @@
 name: Build Lix APK
+
+permissions:
+  contents: write
 # Stable workflow based on the known-good APK build, with the current focused Godot surface and new Lix modules.
 
 on:
@@ -223,3 +226,14 @@ jobs:
           path: build-app/dist/Lix.apk
           if-no-files-found: error
           compression-level: 0
+      - name: Publish APK as a GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euxo pipefail
+          TAG="v2.0.${RUN_NUMBER}"
+          gh release create "$TAG" build-app/dist/Lix.apk \\
+            --repo "${GITHUB_REPOSITORY}" \\
+            --title "Lix 2.0 — compilación ${RUN_NUMBER}" \\
+            --notes "APK de Lix para Android. Compilación automática verificada por GitHub Actions. Instalación y funcionamiento en dispositivos reales todavía deben comprobarse."
