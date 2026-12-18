@@ -67,6 +67,18 @@ jobs:
           python3 lix/simplify_godot_ui.py
           python3 lix/focused_godot_ui_patch.py
           sed -i 's/\.toDrawable()//g' build-app/app/src/main/java/com/example/llama/MainActivity.kt
+          # PDFBox Android optionally references a JPEG-2000 decoder that is not
+          # bundled by default. Text extraction works without that optional codec;
+          # tell R8 not to fail the whole APK build on this unused optional class.
+          python3 - <<'PY'
+          from pathlib import Path
+          rules = Path("build-app/app/proguard-rules.pro")
+          rules.parent.mkdir(parents=True, exist_ok=True)
+          existing = rules.read_text() if rules.exists() else ""
+          rule = "-dontwarn com.gemalto.jp2.**"
+          if rule not in existing:
+              rules.write_text(existing.rstrip() + "\\n\\n# Optional PDFBox JPEG-2000 image decoder is not bundled.\\n" + rule + "\\n")
+          PY
           python3 - <<'PY'
           from pathlib import Path
           p = Path('build-app/app/build.gradle.kts')
