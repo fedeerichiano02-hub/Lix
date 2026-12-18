@@ -77,7 +77,7 @@ jobs:
           existing = rules.read_text() if rules.exists() else ""
           rule = "-dontwarn com.gemalto.jp2.**"
           if rule not in existing:
-              rules.write_text(existing.rstrip() + "\\n\\n# Optional PDFBox JPEG-2000 image decoder is not bundled.\\n" + rule + "\\n")
+              rules.write_text(existing.rstrip() + "\n\n# Optional PDFBox JPEG-2000 image decoder is not bundled.\n" + rule + "\n")
           PY
           python3 - <<'PY'
           from pathlib import Path
