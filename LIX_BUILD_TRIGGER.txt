@@ -3,3 +3,4 @@ Rebuild with R8 ignore for optional PDFBox JPEG2000 decoder.
 Rebuild after correcting ProGuard optional decoder rule formatting.
 Publish APK as a downloadable GitHub Release instead of relying only on Actions artifacts.
 Offline 3D generator replacement: remove Meshy network dependency from text and image conversion.
+Build requested: compile unified Lix Android APK with offline 3D generator changes.
