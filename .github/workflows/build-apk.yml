@@ -7,7 +7,7 @@ permissions:
 on:
   workflow_dispatch:
   push:
-    branches: [ lix-complete-rebuild ]
+    branches: [ lix-complete-rebuild, lix-unified-platform ]
     paths:
       - "LIX_BUILD_TRIGGER.txt"
 
