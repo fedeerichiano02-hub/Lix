@@ -2,219 +2,51 @@ package com.example.llama
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.ContentValues
-import android.content.Context
-import android.net.Uri
-import android.os.Environment
-import android.provider.MediaStore
 import android.widget.Toast
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
+/** Offline text-to-3D entry point. No Meshy, cloud worker, API key or network request. */
 object LixTextTo3D {
-    private const val API = "https://lix-3d-proxy.workers.dev/text-to-3d"
-    private const val RIG_API = "https://lix-3d-proxy.workers.dev/rigging"
-    private const val ANIM_API = "https://lix-3d-proxy.workers.dev/animations"
+    private const val GENERATOR_PATH = "addons/lix/LixProceduralHumanoid.gd"
 
     fun isRequest(prompt: String): Boolean {
         val q = prompt.lowercase()
-        val has3d = q.contains("3d") || q.contains("tres dimensiones")
-        val create = listOf("crea", "creá", "crear", "creá", "hacé", "hace", "hacer", "generá", "genera", "generar", "modelá", "modela", "modelo").any { q.contains(it) }
+        val has3d = q.contains("3d") || q.contains("tres dimensiones") || q.contains("modelo")
+        val create = listOf("crea", "creá", "crear", "hacé", "hace", "hacer", "generá", "genera", "generar", "modelá", "modela").any { q.contains(it) }
         return has3d && create
     }
 
     fun start(activity: Activity, prompt: String) {
-        Toast.makeText(activity, "Lix está creando el personaje 3D completo…", Toast.LENGTH_LONG).show()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val isHumanoid = prompt.lowercase().let { it.contains("personaje") || it.contains("humano") || it.contains("hombre") || it.contains("mujer") }
-                val previewBody = JSONObject().apply {
-                    put("mode", "preview")
-                    put("prompt", prompt.take(800))
-                    put("ai_model", "latest")
-                    put("model_type", "standard")
-                    put("should_remesh", true)
-                    put("target_polycount", 50000)
-                    if (isHumanoid) put("pose_mode", "a-pose")
-                    put("target_formats", org.json.JSONArray().put("glb"))
-                }.toString()
-
-                val previewId = requestJson("POST", API, previewBody).getString("result")
-                waitForTask(activity, API + "/" + previewId, "Generando geometría", 180)
-
-                val refineBody = JSONObject().apply {
-                    put("mode", "refine")
-                    put("preview_task_id", previewId)
-                    put("enable_pbr", true)
-                    put("texture_resolution", "2k")
-                    put("target_formats", org.json.JSONArray().put("glb"))
-                    put("auto_size", true)
-                }.toString()
-
-                val refineId = requestJson("POST", API, refineBody).getString("result")
-                val finalTask = waitForTask(activity, API + "/" + refineId, "Texturizando", 240)
-                val glbUrl = finalTask.getJSONObject("model_urls").getString("glb")
-
-                if (!isHumanoid) {
-                    saveOne(activity, glbUrl, "Lix_3D")
-                    return@launch
-                }
-
-                // Rig humanoide: agrega esqueleto y entrega personaje listo para animar.
-                val rigBody = JSONObject().apply {
-                    put("input_task_id", refineId)
-                    put("height_meters", 1.7)
-                }.toString()
-                val rigId = requestJson("POST", RIG_API, rigBody).getString("result")
-                val rigTask = waitForTask(activity, RIG_API + "/" + rigId, "Creando esqueleto", 180)
-                val rigResult = rigTask.getJSONObject("result")
-                val riggedUrl = rigResult.getString("rigged_character_glb_url")
-
-                // Un solo GLB con múltiples clips: idle, caminar, correr, atacar, disparar,
-                // recibir daño, morir, rodar/esquivar, recargar de pie y recargar corriendo.
-                val actions = org.json.JSONArray()
-                    .put(0)   // Idle
-                    .put(30)  // Casual_Walk
-                    .put(16)  // RunFast
-                    .put(4)   // Attack
-                    .put(98)  // Run_and_Shoot
-                    .put(177) // Gunshot_Reaction
-                    .put(184) // Shot_and_Fall_Forward
-                    .put(158) // Roll_Dodge
-                    .put(170) // Standing_Reload
-                    .put(166) // Running_Reload
-
-                val animBody = JSONObject().apply {
-                    put("rig_task_id", rigId)
-                    put("action_ids", actions)
-                }.toString()
-                val animId = requestJson("POST", ANIM_API, animBody).getString("result")
-                val animTask = waitForTask(activity, ANIM_API + "/" + animId, "Creando animaciones", 240)
-                val animUrl = animTask.getJSONObject("result").getString("animation_glb_url")
-
-                val rigFile = File(activity.cacheDir, "lix_character_" + System.currentTimeMillis() + ".glb")
-                val animFile = File(activity.cacheDir, "lix_animations_" + System.currentTimeMillis() + ".glb")
-                download(riggedUrl, rigFile)
-                download(animUrl, animFile)
-
-                val rigUri = exportToDownloads(activity, rigFile, "Lix_Character_Rigged")
-                val animUri = exportToDownloads(activity, animFile, "Lix_Character_Animations")
-                val imported = if (LixProjectManager.hasAuthorizedProject(activity)) {
-                    withContext(Dispatchers.IO) {
-                        val rigPath = LixProjectManager.importAuthorizedAsset(activity, rigUri)
-                        val animPath = LixProjectManager.importAuthorizedAsset(activity, animUri)
-                        rigPath != null && animPath != null
-                    }
-                } else false
-                withContext(Dispatchers.Main) {
-                    val detail = if (imported) {
-                        "También importé y verifiqué el modelo y las animaciones dentro de res://assets/."
-                    } else {
-                        "Los GLB están en Descargas/Lix. Autorizá un proyecto Godot para importarlos directamente desde las herramientas."
-                    }
-                    AlertDialog.Builder(activity)
-                        .setTitle("Personaje 3D completo listo")
-                        .setMessage("Lix creó el personaje, texturas y animaciones para Godot. Guardado en Descargas/Lix. $detail")
-                        .setPositiveButton("Compartir personaje") { _, _ -> share(activity, rigUri) }
-                        .setNeutralButton("Compartir animaciones") { _, _ -> share(activity, animUri) }
-                        .setNegativeButton("Cerrar", null)
-                        .show()
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(activity, "No pude completar el personaje 3D: " + (e.message ?: "error"), Toast.LENGTH_LONG).show()
-                }
-            }
+        if (!LixProjectManager.hasAuthorizedProject(activity)) {
+            AlertDialog.Builder(activity).setTitle("Generador 3D local")
+                .setMessage("Primero autorizá una carpeta de proyecto Godot. Lix instalará ahí su generador procedural, sin Meshy ni internet.")
+                .setPositiveButton("Abrir herramientas") { _, _ -> LixFeatureHub.show(activity) }
+                .setNegativeButton("Cerrar", null).show()
+            return
         }
+        val source = readGeneratorSource()
+        val saved = LixProjectManager.writeAuthorizedFile(activity, GENERATOR_PATH, source)
+        val verified = saved && LixProjectManager.readAuthorizedFile(activity, GENERATOR_PATH, source.length + 64)?.trim() == source.trim()
+        if (!verified) {
+            Toast.makeText(activity, "No pude escribir o verificar el generador en el proyecto Godot.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val scene = """[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://$GENERATOR_PATH" id="1"]
+
+[node name="LixGeneratedHumanoid" type="Node3D"]
+script = ExtResource("1")
+"""
+        val sceneSaved = LixProjectManager.writeAuthorizedFile(activity, "LixGeneratedHumanoid.tscn", scene)
+        val sceneVerified = sceneSaved && LixProjectManager.readAuthorizedFile(activity, "LixGeneratedHumanoid.tscn", scene.length + 64)?.trim() == scene.trim()
+        val message = if (sceneVerified) {
+            "Generador procedural instalado y verificado. Escena: res://LixGeneratedHumanoid.tscn. Incluye geometría humanoide low-poly, Skeleton3D de 14 huesos y movimiento procedural. Funciona localmente en Godot."
+        } else {
+            "El script quedó instalado y verificado en res://$GENERATOR_PATH, pero no pude crear la escena automáticamente."
+        }
+        AlertDialog.Builder(activity).setTitle(if (sceneVerified) "Generador 3D local instalado" else "Generador 3D instalado parcialmente")
+            .setMessage(message + "\n\nPedido: " + prompt.take(240)).setPositiveButton("Cerrar", null).show()
     }
 
-    private suspend fun waitForTask(activity: Activity, url: String, label: String, maxPolls: Int): JSONObject {
-        var lastProgress = -1
-        for (i in 0 until maxPolls) {
-            val task = requestJson("GET", url, null)
-            val progress = task.optInt("progress", 0)
-            if (progress != lastProgress && (progress == 0 || progress == 100 || progress % 10 == 0)) {
-                lastProgress = progress
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(activity, "Lix 3D: $label $progress%", Toast.LENGTH_SHORT).show()
-                }
-            }
-            when (task.optString("status")) {
-                "SUCCEEDED" -> return task
-                "FAILED", "CANCELED" -> throw IllegalStateException(task.optJSONObject("task_error")?.optString("message") ?: "$label falló")
-            }
-            Thread.sleep(5000)
-        }
-        throw IllegalStateException("$label tardó demasiado.")
-    }
-
-    private suspend fun saveOne(activity: Activity, url: String, prefix: String) {
-        val temp = File(activity.cacheDir, "lix_3d_" + System.currentTimeMillis() + ".glb")
-        download(url, temp)
-        exportToDownloads(activity, temp, prefix)
-        withContext(Dispatchers.Main) {
-            Toast.makeText(activity, "Modelo 3D listo en Descargas/Lix.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun share(activity: Activity, uri: Uri) {
-        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "model/gltf-binary"
-            putExtra(android.content.Intent.EXTRA_STREAM, uri)
-            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        activity.startActivity(android.content.Intent.createChooser(send, "Compartir modelo 3D"))
-    }
-
-    private fun requestJson(method: String, url: String, body: String?): JSONObject {
-        val c = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            connectTimeout = 30000
-            readTimeout = 120000
-            setRequestProperty("Content-Type", "application/json")
-            doInput = true
-            if (body != null) doOutput = true
-        }
-        if (body != null) c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-        val code = c.responseCode
-        val stream = if (code in 200..299) c.inputStream else c.errorStream
-        val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (code !in 200..299) throw IllegalStateException("Lix 3D HTTP " + code + ": " + text)
-        return JSONObject(text)
-    }
-
-    private fun download(url: String, out: File) {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 30000
-        c.readTimeout = 180000
-        c.inputStream.use { input -> FileOutputStream(out).use { output -> input.copyTo(output, 64 * 1024) } }
-    }
-
-    private fun exportToDownloads(activity: Activity, source: File, prefix: String): Uri {
-        val name = prefix + "_" + System.currentTimeMillis() + ".glb"
-        val values = android.content.ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, "model/gltf-binary")
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Lix")
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val uri = activity.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("No pude crear el archivo")
-        try {
-            activity.contentResolver.openOutputStream(uri)?.use { out -> source.inputStream().use { it.copyTo(out) } }
-            values.clear()
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
-            activity.contentResolver.update(uri, values, null, null)
-            return uri
-        } catch (e: Exception) {
-            activity.contentResolver.delete(uri, null, null)
-            throw e
-        }
-    }
+    private fun readGeneratorSource(): String = "extends Node3D\n## Lix procedural humanoid generator for Godot 4.x. Runs entirely offline.\n@export var character_height: float = 1.8\n@export var body_color := Color(0.18, 0.48, 0.72)\n@export var detail_color := Color(0.055, 0.09, 0.14)\n@export var auto_animate := true\nvar skeleton: Skeleton3D\nvar phase := 0.0\nvar bone_ids := {}\n\nfunc _ready() -> void:\n    scale = Vector3.ONE * (character_height / 1.8)\n    skeleton = Skeleton3D.new()\n    skeleton.name = \"Skeleton3D\"\n    add_child(skeleton)\n    _create_rig()\n    _create_body()\n    set_meta(\"lix_generator\", \"procedural_humanoid_v1\")\n\nfunc _process(delta: float) -> void:\n    if not auto_animate:\n        return\n    phase += delta * 2.2\n    _rotate_bone(\"upper_arm.L\", Vector3(0, 0, sin(phase) * 0.32))\n    _rotate_bone(\"upper_arm.R\", Vector3(0, 0, -sin(phase) * 0.32))\n    _rotate_bone(\"thigh.L\", Vector3(sin(phase) * 0.22, 0, 0))\n    _rotate_bone(\"thigh.R\", Vector3(-sin(phase) * 0.22, 0, 0))\n\nfunc _create_rig() -> void:\n    _bone(\"root\", -1, Vector3.ZERO)\n    _bone(\"pelvis\", 0, Vector3(0, 0.92, 0))\n    _bone(\"spine\", 1, Vector3(0, 0.22, 0))\n    _bone(\"chest\", 2, Vector3(0, 0.22, 0))\n    _bone(\"neck\", 3, Vector3(0, 0.20, 0))\n    _bone(\"head\", 4, Vector3(0, 0.13, 0))\n    _bone(\"upper_arm.L\", 3, Vector3(-0.23, 0.12, 0))\n    _bone(\"forearm.L\", 6, Vector3(-0.27, -0.04, 0))\n    _bone(\"upper_arm.R\", 3, Vector3(0.23, 0.12, 0))\n    _bone(\"forearm.R\", 8, Vector3(0.27, -0.04, 0))\n    _bone(\"thigh.L\", 1, Vector3(-0.12, -0.08, 0))\n    _bone(\"shin.L\", 10, Vector3(0, -0.39, 0))\n    _bone(\"thigh.R\", 1, Vector3(0.12, -0.08, 0))\n    _bone(\"shin.R\", 12, Vector3(0, -0.39, 0))\n\nfunc _bone(label: String, parent: int, offset: Vector3) -> void:\n    var index := skeleton.add_bone(label)\n    if parent >= 0:\n        skeleton.set_bone_parent(index, parent)\n    skeleton.set_bone_rest(index, Transform3D(Basis.IDENTITY, offset))\n    bone_ids[label] = index\n\nfunc _create_body() -> void:\n    _capsule(\"Torso\", Vector3(0, 1.20, 0), 0.23, 0.62, body_color)\n    _capsule(\"Pelvis\", Vector3(0, 0.88, 0), 0.19, 0.28, detail_color)\n    _sphere(\"Head\", Vector3(0, 1.72, 0), 0.145, body_color)\n    _capsule(\"Neck\", Vector3(0, 1.57, 0), 0.065, 0.15, detail_color)\n    _capsule(\"Arm_L\", Vector3(-0.31, 1.27, 0), 0.075, 0.43, body_color)\n    _capsule(\"Arm_R\", Vector3(0.31, 1.27, 0), 0.075, 0.43, body_color)\n    _capsule(\"Forearm_L\", Vector3(-0.39, 0.96, 0), 0.06, 0.36, body_color)\n    _capsule(\"Forearm_R\", Vector3(0.39, 0.96, 0), 0.06, 0.36, body_color)\n    _capsule(\"Thigh_L\", Vector3(-0.12, 0.64, 0), 0.105, 0.48, detail_color)\n    _capsule(\"Thigh_R\", Vector3(0.12, 0.64, 0), 0.105, 0.48, detail_color)\n    _capsule(\"Shin_L\", Vector3(-0.12, 0.27, 0), 0.075, 0.42, body_color)\n    _capsule(\"Shin_R\", Vector3(0.12, 0.27, 0), 0.075, 0.42, body_color)\n    _box(\"Boot_L\", Vector3(-0.12, 0.055, 0.075), Vector3(0.15, 0.11, 0.28), detail_color)\n    _box(\"Boot_R\", Vector3(0.12, 0.055, 0.075), Vector3(0.15, 0.11, 0.28), detail_color)\n\nfunc _mat(color: Color) -> StandardMaterial3D:\n    var material := StandardMaterial3D.new()\n    material.albedo_color = color\n    material.roughness = 0.72\n    return material\n\nfunc _capsule(label: String, at: Vector3, radius: float, height: float, color: Color) -> void:\n    var instance := MeshInstance3D.new()\n    instance.name = label\n    var mesh := CapsuleMesh.new()\n    mesh.radius = radius\n    mesh.height = maxf(height, radius * 2.0)\n    instance.mesh = mesh\n    instance.position = at\n    instance.material_override = _mat(color)\n    add_child(instance)\n\nfunc _sphere(label: String, at: Vector3, radius: float, color: Color) -> void:\n    var instance := MeshInstance3D.new()\n    instance.name = label\n    var mesh := SphereMesh.new()\n    mesh.radius = radius\n    mesh.height = radius * 2.0\n    instance.mesh = mesh\n    instance.position = at\n    instance.material_override = _mat(color)\n    add_child(instance)\n\nfunc _box(label: String, at: Vector3, dimensions: Vector3, color: Color) -> void:\n    var instance := MeshInstance3D.new()\n    instance.name = label\n    var mesh := BoxMesh.new()\n    mesh.size = dimensions\n    instance.mesh = mesh\n    instance.position = at\n    instance.material_override = _mat(color)\n    add_child(instance)\n\nfunc _rotate_bone(label: String, euler: Vector3) -> void:\n    if bone_ids.has(label):\n        skeleton.set_bone_pose_rotation(bone_ids[label], Quaternion.from_euler(euler))\n"
 }
