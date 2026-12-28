@@ -1,0 +1,32 @@
+name: Publish verified Lix APK artifact
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "LIX_PUBLISH_TRIGGER.txt"
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download verified APK artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh run download 52051621260 --repo "${GITHUB_REPOSITORY}" --name "Lix-APK-Godot-302" --dir dist
+          test -s dist/Lix.apk
+          file dist/Lix.apk
+          sha256sum dist/Lix.apk
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "v2.0.302" "dist/Lix.apk" --repo "${GITHUB_REPOSITORY}" --title "Lix 2.0 — compilación 302" --notes "APK compilado y verificado por GitHub Actions. La instalación y el funcionamiento en dispositivos reales todavía deben comprobarse."
