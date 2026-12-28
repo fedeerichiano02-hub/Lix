@@ -61,6 +61,8 @@ jobs:
           cp lix/MainActivity.kt build-app/app/src/main/java/com/example/llama/MainActivity.kt
           for f in LixAutomation.kt LixAccessibilityService.kt LixWakeService.kt LixTaskService.kt LixVoiceInteractionService.kt LixVoiceSessionService.kt LixProjectManager.kt LixEvolution.kt LixVisualCreator.kt LixFeatureHub.kt LixFeatureRuntime.kt LixMegaModules.kt LixStage1Core.kt LixCapabilityStore.kt LixGodotAgent.kt LixGodotWorkspace.kt LixGodotAssetRuntime.kt LixBackgroundStore.kt LixBackgroundWorker.kt LixImageTo3D.kt LixTextTo3D.kt LixWebSearch.kt LixTaskDetailsActivity.kt LixLocalEngine.kt LixConversationStore.kt LixChatActivity.kt LixLibraryStore.kt LixLibraryActivity.kt; do cp "lix/$f" "build-app/app/src/main/java/com/example/llama/$f"; done
           cp lix/evolution_catalog.json build-app/app/src/main/java/com/example/llama/evolution_catalog.json
+          mkdir -p build-app/app/src/main/assets/godot/addons/lix
+          cp lix/addons/lix/LixProceduralModelFactory.gd build-app/app/src/main/assets/godot/addons/lix/LixProceduralModelFactory.gd
           mkdir -p build-app/app/src/main/res/xml build-app/app/src/main/assets/models build-app/app/src/main/res/drawable
           cp lix/accessibility_service_config.xml build-app/app/src/main/res/xml/accessibility_service_config.xml
           cp lix/voice_interaction_service.xml build-app/app/src/main/res/xml/voice_interaction_service.xml
@@ -135,6 +137,7 @@ jobs:
           test -f build-app/app/src/main/java/com/example/llama/LixAccessibilityService.kt
           test -f build-app/app/src/main/java/com/example/llama/LixImageTo3D.kt
           test -f build-app/app/src/main/java/com/example/llama/LixTextTo3D.kt
+          test -s build-app/app/src/main/assets/godot/addons/lix/LixProceduralModelFactory.gd
           grep -F "LixTextTo3D.start" build-app/app/src/main/java/com/example/llama/MainActivity.kt
           test -f build-app/app/src/main/java/com/example/llama/LixGodotAgent.kt
           test -f build-app/app/src/main/java/com/example/llama/LixGodotWorkspace.kt
