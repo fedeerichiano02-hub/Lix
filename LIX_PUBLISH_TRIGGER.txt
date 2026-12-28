@@ -1,0 +1,1 @@
+Trigger publishing of already built and verified Lix APK artifact #302.
