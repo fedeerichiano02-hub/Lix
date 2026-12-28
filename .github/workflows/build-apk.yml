@@ -192,6 +192,7 @@ jobs:
           test -n "$APK"
           unzip -l "$APK" | grep -F 'assets/models/lix-qwen3-1.7b-q4_k_m.gguf'
           unzip -l "$APK" | grep -F 'assets/models/lix-qwen3-1.7b-q4_k_m.manifest'
+          unzip -l "$APK" | grep -F 'assets/godot/addons/lix/LixProceduralModelFactory.gd'
           if unzip -l "$APK" | grep -F 'lix-qwen3-0.6b-q4_0.gguf'; then exit 1; fi
       - name: Prepare APK artifact
         run: |
