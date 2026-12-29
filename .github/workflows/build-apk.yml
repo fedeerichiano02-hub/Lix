@@ -102,7 +102,7 @@ jobs:
           test -f build-app/app/src/main/java/com/example/llama/LixTaskDetailsActivity.kt
           test -f build-app/app/src/main/res/xml/accessibility_service_config.xml
           test -f build-app/app/src/main/res/xml/voice_interaction_service.xml
-          grep -F 'Lix · Godot' build-app/app/src/main/java/com/example/llama/MainActivity.kt
+          grep -F 'proyecto Godot' build-app/app/src/main/java/com/example/llama/MainActivity.kt
           grep -F 'LixImageTo3D.start' build-app/app/src/main/java/com/example/llama/MainActivity.kt
           grep -F 'LixTaskDetailsActivity' build-app/app/src/main/AndroidManifest.xml
           if grep -R -n -F 'lix-qwen3-0.6b-q4_0.gguf' build-app/app/src/main lix --exclude-dir=.git; then exit 1; fi
