@@ -3,99 +3,106 @@ package com.example.llama
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import org.json.JSONArray
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.concurrent.Executors
+import com.arm.aichat.AiChat
+import com.arm.aichat.InferenceEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
+import java.io.File
 
 /**
- * Configurable OpenAI-compatible router. Supports OpenRouter, Groq and compatible endpoints.
- * API keys are stored only in this app's private preferences.
+ * Local Qwen runtime. The GGUF is bundled in the APK and copied once to private storage.
+ * No cloud API key or external inference service is required for chat.
  */
 object LixModelRouter {
-    private const val PREFS = "lix_model_router"
-    private val executor = Executors.newSingleThreadExecutor()
+    private const val MODEL_ASSET = "models/lix-qwen3-1.7b-q4_k_m.gguf"
+    private const val MODEL_FILE = "lix-qwen3-1.7b-q4_k_m.gguf"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
+    private val lock = Any()
+    @Volatile private var engine: InferenceEngine? = null
+    @Volatile private var loading = false
+    private val waiters = mutableListOf<(Result<Unit>) -> Unit>()
 
     data class Config(val endpoint: String, val model: String, val apiKey: String)
 
+    // Kept for compatibility with older settings screens; local Qwen does not use these values.
     fun getConfig(context: Context): Config {
-        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return Config(
-            p.getString("endpoint", "https://openrouter.ai/api/v1")!!.trimEnd('/'),
-            p.getString("model", "openrouter/free")!!,
-            p.getString("api_key", "")!!
-        )
+        val p = context.getSharedPreferences("lix_model_router", Context.MODE_PRIVATE)
+        return Config(p.getString("endpoint", "") ?: "", p.getString("model", "Qwen3-1.7B local") ?: "", "")
     }
 
     fun saveConfig(context: Context, endpoint: String, model: String, apiKey: String) {
-        require(endpoint.startsWith("https://")) { "El endpoint debe usar HTTPS." }
-        require(model.isNotBlank()) { "Ingresá el identificador del modelo." }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("endpoint", endpoint.trim().trimEnd('/'))
-            .putString("model", model.trim())
-            .putString("api_key", apiKey.trim())
-            .apply()
+        // Local-first mode intentionally does not persist cloud credentials.
+        require(model.isNotBlank()) { "Ingresá un nombre de modelo." }
     }
 
-    fun ask(context: Context, prompt: String, callback: (Result<String>) -> Unit) {
-        val cfg = getConfig(context)
-        if (prompt.isBlank()) {
-            callback(Result.failure(IllegalArgumentException("Escribí un mensaje.")))
+    fun initialize(context: Context, callback: (Result<Unit>) -> Unit = {}) {
+        if (engine != null) {
+            main.post { callback(Result.success(Unit)) }
             return
         }
-        if (cfg.apiKey.isBlank()) {
-            callback(Result.failure(IllegalStateException("Configurá primero el proveedor y su clave API.")))
-            return
+        synchronized(lock) {
+            waiters.add(callback)
+            if (loading) return
+            loading = true
         }
-        executor.execute {
+        val app = context.applicationContext
+        scope.launch {
             val result = runCatching {
-                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                val history = runCatching { JSONArray(prefs.getString("history", "[]")) }.getOrDefault(JSONArray())
-                val messages = JSONArray().put(JSONObject().put("role", "system").put("content",
-                    "Sos Lix, un asistente personal en español rioplatense. Sé claro, honesto y útil. No afirmes haber ejecutado acciones que no ejecutaste. Conservá el contexto de esta conversación."))
-                val start = (history.length() - 12).coerceAtLeast(0)
-                for (i in start until history.length()) messages.put(history.getJSONObject(i))
-                messages.put(JSONObject().put("role", "user").put("content", prompt))
-                val url = URL(cfg.endpoint + "/chat/completions")
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 60000
-                    doOutput = true
-                    setRequestProperty("Authorization", "Bearer " + cfg.apiKey)
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("HTTP-Referer", "https://github.com/fedeerichiano02-hub/Lix")
-                    setRequestProperty("X-Title", "Lix")
-                }
-                try {
-                    val body = JSONObject()
-                        .put("model", cfg.model)
-                        .put("messages", messages)
-                        .put("temperature", 0.4)
-                    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                    val code = conn.responseCode
-                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                    val raw = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    if (code !in 200..299) {
-                        val detail = runCatching { JSONObject(raw).optString("error", raw) }.getOrDefault(raw)
-                        throw IllegalStateException("Proveedor respondió HTTP $code: $detail")
+                val inference = AiChat.getInferenceEngine(app)
+                val modelFile = File(app.filesDir, "models/$MODEL_FILE")
+                if (!modelFile.exists() || modelFile.length() == 0L) {
+                    modelFile.parentFile?.mkdirs()
+                    app.assets.open(MODEL_ASSET).use { input ->
+                        modelFile.outputStream().use { output -> input.copyTo(output, 1024 * 1024) }
                     }
-                    val root = JSONObject(raw)
-                    val answer = root.getJSONArray("choices").getJSONObject(0)
-                        .getJSONObject("message").optString("content").trim()
-                    if (answer.isBlank()) throw IllegalStateException("El proveedor devolvió una respuesta vacía.")
-                    history.put(JSONObject().put("role", "user").put("content", prompt))
-                    history.put(JSONObject().put("role", "assistant").put("content", answer))
-                    while (history.length() > 12) history.remove(0)
-                    prefs.edit().putString("history", history.toString()).apply()
-                    answer
-                } finally {
-                    conn.disconnect()
                 }
+                require(modelFile.exists() && modelFile.length() > 100_000_000L) {
+                    "El archivo local de Qwen está incompleto."
+                }
+                inference.loadModel(modelFile.absolutePath)
+                engine = inference
             }
-            main.post { callback(result) }
+            val callbacks = synchronized(lock) {
+                loading = false
+                waiters.toList().also { waiters.clear() }
+            }
+            main.post { callbacks.forEach { it(result) } }
+        }
+    }
+
+    fun isReady(): Boolean = engine != null
+
+    fun askStream(
+        context: Context,
+        prompt: String,
+        onToken: (String) -> Unit,
+        onComplete: (Result<String>) -> Unit
+    ) {
+        if (prompt.isBlank()) {
+            onComplete(Result.failure(IllegalArgumentException("Escribí un mensaje.")))
+            return
+        }
+        initialize(context) { initialized ->
+            if (initialized.isFailure) {
+                onComplete(Result.failure(initialized.exceptionOrNull() ?: IllegalStateException("No se pudo cargar Qwen.")))
+                return@initialize
+            }
+            scope.launch {
+                val result = runCatching {
+                    val output = StringBuilder()
+                    val active = engine ?: error("El motor Qwen no está disponible.")
+                    active.sendUserPrompt(prompt).collect { token ->
+                        output.append(token)
+                        main.post { onToken(token) }
+                    }
+                    output.toString()
+                }
+                main.post { onComplete(result) }
+            }
         }
     }
 }
