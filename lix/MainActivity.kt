@@ -95,7 +95,7 @@ class MainActivity : AppCompatActivity() {
 
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         header.addView(TextView(this).apply {
-            text = "Lix · Godot"
+            text = "Lix"
             textSize = 25f
             setTextColor(Color.WHITE)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(header)
 
         root.addView(TextView(this).apply {
-            text = "Asistente de desarrollo · solo herramientas para Godot"
+            text = "Asistente inteligente local · Qwen3 + herramientas"
             textSize = 11f
             setTextColor(Color.rgb(155, 165, 180))
             setPadding(dp(3), 0, 0, dp(10))
@@ -144,38 +144,8 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, if (LixModelRouter.isReady()) "Qwen3 está cargado y listo." else "Qwen3 se está preparando.", Toast.LENGTH_SHORT).show()
         }
 
-        add("💬  Conversar con Lix IA", "Mandá una consulta al modelo en la nube sin iniciar una tarea Godot.") {
-            val prompt = input.text.toString().trim()
-            if (prompt.isBlank()) {
-                Toast.makeText(this, "Escribí primero tu consulta.", Toast.LENGTH_SHORT).show()
-                input.requestFocus()
-            } else {
-                input.setText("")
-                status.text = if (LixModelRouter.needsWebSearch(prompt)) "Buscando en internet y consultando Qwen…" else "Qwen está pensando…"
-                val answerView = TextView(this).apply {
-                    text = "Qwen está generando…"
-                    textSize = 15f
-                    setTextColor(Color.WHITE)
-                    setPadding(dp(18), dp(14), dp(18), dp(14))
-                }
-                val answerDialog = android.app.AlertDialog.Builder(this)
-                    .setTitle("Lix · Qwen local")
-                    .setView(ScrollView(this).apply { addView(answerView) })
-                    .setPositiveButton("Cerrar", null)
-                    .create()
-                answerDialog.show()
-                LixModelRouter.askStream(this, prompt,
-                    onToken = { token ->
-                        if (answerView.text.toString() == "Qwen está generando…") answerView.text = ""
-                        answerView.append(token)
-                        status.text = "Qwen está respondiendo…"
-                    },
-                    onComplete = { result ->
-                        status.text = if (result.isSuccess) "Qwen local listo" else "Error del motor Qwen"
-                        if (result.isFailure) answerView.text = result.exceptionOrNull()?.message ?: "No se pudo generar la respuesta."
-                    }
-                )
-            }
+        add("💬  Conversar con Lix IA", "Conversá directamente con Qwen3 local, incluso sin internet.") {
+            sendChatMessage()
         }
 
         add("🌐  Buscar en internet", "Buscá información pública sin una clave API.") {
@@ -208,8 +178,8 @@ class MainActivity : AppCompatActivity() {
             LixAutomation.handle(this, "elegir proyecto godot")
         }
 
-        add("🧩  Trabajar sobre el proyecto", "Escribí una tarea: escenas, scripts, personaje, IA, inventario, combate, movimiento o sistemas.") {
-            input.requestFocus()
+        add("🧩  Trabajar sobre el proyecto", "Mandá una tarea para que Lix trabaje en tu proyecto Godot autorizado.") {
+            queueTask()
         }
 
         add("🧬  Evolucionar Lix", "Instalá módulos de conocimiento y actualizá sus capacidades sin reemplazar la APK.") {
@@ -238,7 +208,7 @@ class MainActivity : AppCompatActivity() {
 
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         input = EditText(this).apply {
-            hint = "Ordená a Lix qué hacer en Godot..."
+            hint = "Escribile a Lix..."
             textSize = 13f
             maxLines = 3
             setTextColor(Color.WHITE)
@@ -253,7 +223,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = card(Color.rgb(28, 34, 44))
-            setOnClickListener { queueTask() }
+            setOnClickListener { sendChatMessage() }
         }
         composer.addView(send, LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginStart = dp(8) })
         root.addView(composer, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(8) })
@@ -370,6 +340,40 @@ class MainActivity : AppCompatActivity() {
         }
         box.addView(taskDetailsButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         return box
+    }
+
+    private fun sendChatMessage() {
+        val prompt = input.text.toString().trim()
+        if (prompt.isBlank()) {
+            Toast.makeText(this, "Escribí primero tu consulta.", Toast.LENGTH_SHORT).show()
+            input.requestFocus()
+            return
+        }
+        input.setText("")
+        status.text = if (LixModelRouter.needsWebSearch(prompt)) "Buscando en internet y consultando Qwen…" else "Qwen está pensando…"
+        val answerView = TextView(this).apply {
+            text = "Qwen está generando…"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+        }
+        val answerDialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Lix · Qwen local")
+            .setView(ScrollView(this).apply { addView(answerView) })
+            .setPositiveButton("Cerrar", null)
+            .create()
+        answerDialog.show()
+        LixModelRouter.askStream(this, prompt,
+            onToken = { token ->
+                if (answerView.text.toString() == "Qwen está generando…") answerView.text = ""
+                answerView.append(token)
+                status.text = "Qwen está respondiendo…"
+            },
+            onComplete = { result ->
+                status.text = if (result.isSuccess) "Qwen local listo" else "Error del motor Qwen"
+                if (result.isFailure) answerView.text = result.exceptionOrNull()?.message ?: "No se pudo generar la respuesta."
+            }
+        )
     }
 
     private fun queueTask() {
