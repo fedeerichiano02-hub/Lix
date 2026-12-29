@@ -76,6 +76,15 @@ object LixModelRouter {
 
     fun isReady(): Boolean = engine != null
 
+    fun needsWebSearch(prompt: String): Boolean {
+        val q = prompt.lowercase(java.util.Locale.ROOT)
+        val triggers = listOf("buscá", "busca", "googleá", "googlea", "investigá", "investiga",
+            "en internet", "navegá", "navega", "últimas noticias", "ultimas noticias",
+            "noticias de hoy", "hoy", "actualmente", "actualizado", "precio actual",
+            "cotización", "cotizacion", "clima", "pronóstico", "pronostico")
+        return triggers.any { q.contains(it) }
+    }
+
     fun askStream(
         context: Context,
         prompt: String,
@@ -95,7 +104,14 @@ object LixModelRouter {
                 val result = runCatching {
                     val output = StringBuilder()
                     val active = engine ?: error("El motor Qwen no está disponible.")
-                    active.sendUserPrompt(prompt).collect { token ->
+                    val webContext = if (needsWebSearch(prompt)) {
+                        runCatching { LixWebSearch.searchBlocking(prompt) }
+                            .getOrElse { "La búsqueda web falló: ${it.message ?: "sin detalles"}" }
+                    } else ""
+                    val enrichedPrompt = if (webContext.isNotBlank()) {
+                        "Respondé usando estos resultados web. Diferenciá datos confirmados de inferencias y citá los enlaces.\\n\\nCONSULTA: $prompt\\n\\nRESULTADOS WEB:\\n$webContext"
+                    } else prompt
+                    active.sendUserPrompt(enrichedPrompt).collect { token ->
                         output.append(token)
                         main.post { onToken(token) }
                     }
