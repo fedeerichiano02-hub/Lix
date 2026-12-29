@@ -110,10 +110,10 @@ object LixModelRouter {
                     } else ""
                     val moduleContext = runCatching { LixModuleManager.activeInstructions(context) }.getOrDefault("")
                     val basePrompt = if (moduleContext.isNotBlank()) {
-                        "CAPACIDADES INSTALADAS EN LIX:\\n$moduleContext\\n\\nCONSULTA DEL USUARIO: $prompt"
+                        "CAPACIDADES INSTALADAS EN LIX:\n$moduleContext\n\nCONSULTA DEL USUARIO: $prompt"
                     } else prompt
                     val enrichedPrompt = if (webContext.isNotBlank()) {
-                        "Respondé usando estos resultados web. Diferenciá datos confirmados de inferencias y citá los enlaces.\\n\\nCONSULTA: $basePrompt\\n\\nRESULTADOS WEB:\\n$webContext"
+                        "Respondé usando estos resultados web. Diferenciá datos confirmados de inferencias y citá los enlaces.\n\nCONSULTA: $basePrompt\n\nRESULTADOS WEB:\n$webContext"
                     } else basePrompt
                     active.sendUserPrompt(enrichedPrompt).collect { token ->
                         output.append(token)
