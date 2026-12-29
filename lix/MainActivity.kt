@@ -70,6 +70,11 @@ class MainActivity : AppCompatActivity() {
         window.statusBarColor = Color.rgb(8, 10, 15)
         window.navigationBarColor = Color.rgb(8, 10, 15)
         buildUi()
+        status.text = "Preparando Qwen local…"
+        LixModelRouter.initialize(this) { result ->
+            status.text = if (result.isSuccess) "Qwen3 local listo · sin conexión necesaria"
+                else "No se pudo cargar Qwen: " + (result.exceptionOrNull()?.message ?: "error")
+        }
         monitorHandler.post(monitorRunnable)
     }
 
@@ -147,14 +152,29 @@ class MainActivity : AppCompatActivity() {
             } else {
                 input.setText("")
                 status.text = "Lix está pensando…"
-                LixModelRouter.ask(this, prompt) { result ->
-                    status.text = if (result.isSuccess) "Respuesta recibida" else "Error de conexión"
-                    android.app.AlertDialog.Builder(this)
-                        .setTitle(if (result.isSuccess) "Lix · IA" else "Lix · Error")
-                        .setMessage(result.getOrElse { it.message ?: "No se pudo conectar." })
-                        .setPositiveButton("Cerrar", null)
-                        .show()
+                val answerView = TextView(this).apply {
+                    text = "Qwen está generando…"
+                    textSize = 15f
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(18), dp(14), dp(18), dp(14))
                 }
+                val answerDialog = android.app.AlertDialog.Builder(this)
+                    .setTitle("Lix · Qwen local")
+                    .setView(ScrollView(this).apply { addView(answerView) })
+                    .setPositiveButton("Cerrar", null)
+                    .create()
+                answerDialog.show()
+                LixModelRouter.askStream(this, prompt,
+                    onToken = { token ->
+                        if (answerView.text.toString() == "Qwen está generando…") answerView.text = ""
+                        answerView.append(token)
+                        status.text = "Qwen está respondiendo…"
+                    },
+                    onComplete = { result ->
+                        status.text = if (result.isSuccess) "Qwen local listo" else "Error del motor Qwen"
+                        if (result.isFailure) answerView.text = result.exceptionOrNull()?.message ?: "No se pudo generar la respuesta."
+                    }
+                )
             }
         }
 
