@@ -151,7 +151,7 @@ class MainActivity : AppCompatActivity() {
                 input.requestFocus()
             } else {
                 input.setText("")
-                status.text = "Lix está pensando…"
+                status.text = if (LixModelRouter.needsWebSearch(prompt)) "Buscando en internet y consultando Qwen…" else "Qwen está pensando…"
                 val answerView = TextView(this).apply {
                     text = "Qwen está generando…"
                     textSize = 15f
