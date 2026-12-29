@@ -99,7 +99,7 @@ object LixModuleManager {
     fun show(context: Context) {
         val root = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 16, 22, 12) }
         root.addView(TextView(context).apply {
-            text = "MÓDULOS DE LIX\nInstalá e instalá paquetes de conocimiento sin descargar otra APK."
+            text = "MÓDULOS DE LIX\nInstalá paquetes de conocimiento sin descargar otra APK."
             textSize = 16f
             setPadding(0, 0, 0, 14)
         })
