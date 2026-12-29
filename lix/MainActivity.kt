@@ -140,8 +140,8 @@ class MainActivity : AppCompatActivity() {
             input.requestFocus()
         }
 
-        add("🧠  Configurar cerebro gratuito", "Configurá OpenRouter u otro proveedor compatible con API gratuita.") {
-            configureModelRouter()
+        add("🧠  Estado del cerebro Qwen", "Qwen3 funciona localmente y no necesita una clave API.") {
+            Toast.makeText(this, if (LixModelRouter.isReady()) "Qwen3 está cargado y listo." else "Qwen3 se está preparando.", Toast.LENGTH_SHORT).show()
         }
 
         add("💬  Conversar con Lix IA", "Mandá una consulta al modelo en la nube sin iniciar una tarea Godot.") {
@@ -210,6 +210,10 @@ class MainActivity : AppCompatActivity() {
 
         add("🧩  Trabajar sobre el proyecto", "Escribí una tarea: escenas, scripts, personaje, IA, inventario, combate, movimiento o sistemas.") {
             input.requestFocus()
+        }
+
+        add("🧬  Evolucionar Lix", "Instalá módulos de conocimiento y actualizá sus capacidades sin reemplazar la APK.") {
+            LixModuleManager.show(this)
         }
 
         add("⚙  Trabajar en segundo plano", "Mandá la orden actual a una tarea persistente para que Lix pueda seguir trabajando.") {
