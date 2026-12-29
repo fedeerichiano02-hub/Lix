@@ -1,0 +1,1 @@
+Trigger the integrated Lix rapid/autonomous Android APK build from the lix-rapid-autonomous branch.
